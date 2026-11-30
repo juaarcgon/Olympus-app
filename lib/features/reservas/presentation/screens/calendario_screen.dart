@@ -55,7 +55,15 @@ class CalendarioScreen extends ConsumerStatefulWidget {
   ConsumerState<CalendarioScreen> createState() => _CalendarioScreenState();
 }
 
-class _CalendarioScreenState extends ConsumerState<CalendarioScreen> {
+/// Cada cuánto se recarga el día en segundo plano para ver las reservas que
+/// hacen otros socios (no llegan avisos de ellas a este dispositivo).
+const Duration _intervaloRecarga = Duration(seconds: 30);
+
+class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
+    with WidgetsBindingObserver {
+  /// Recarga periódica del día mientras la app está en primer plano.
+  Timer? _temporizadorRecarga;
+
   /// Mes/día enfocado actualmente en el calendario (controla el mes visible).
   DateTime _focusedDay = DateTime.now();
 
@@ -82,12 +90,46 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen> {
       ref.invalidate(saldoBonoProvider);
       ref.invalidate(profileNotifierProvider);
     });
+
+    WidgetsBinding.instance.addObserver(this);
+    _iniciarRecargaPeriodica();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _temporizadorRecarga?.cancel();
     _avisosPush?.cancel();
     super.dispose();
+  }
+
+  /// Al volver a la app se recarga en el acto (en segundo plano podían haber
+  /// cambiado las reservas); al salir se detiene la recarga periódica.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _recargarEnSegundoPlano();
+      _iniciarRecargaPeriodica();
+    } else if (state == AppLifecycleState.paused) {
+      _temporizadorRecarga?.cancel();
+      _temporizadorRecarga = null;
+    }
+  }
+
+  void _iniciarRecargaPeriodica() {
+    _temporizadorRecarga?.cancel();
+    _temporizadorRecarga = Timer.periodic(
+      _intervaloRecarga,
+      (_) => _recargarEnSegundoPlano(),
+    );
+  }
+
+  /// Recarga silenciosa: si falla, la pantalla conserva lo que mostraba.
+  void _recargarEnSegundoPlano() {
+    if (!mounted) return;
+    unawaited(
+      ref.read(diaReservasProvider.notifier).recargar(mostrarError: false),
+    );
   }
 
   /// Traduce un error a un mensaje legible en español.
@@ -385,6 +427,8 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen> {
               ),
               data: (vista) => _ContenidoDia(
                 vista: vista,
+                onRecargar: () =>
+                    ref.read(diaReservasProvider.notifier).recargar(),
                 esSuperadmin: esSuperadmin,
                 onReservar: _reservar,
                 onCancelar: _cancelar,
@@ -466,6 +510,7 @@ class _Calendario extends StatelessWidget {
 class _ContenidoDia extends StatelessWidget {
   const _ContenidoDia({
     required this.vista,
+    required this.onRecargar,
     required this.esSuperadmin,
     required this.onReservar,
     required this.onCancelar,
@@ -475,6 +520,9 @@ class _ContenidoDia extends StatelessWidget {
   });
 
   final DiaReservasView vista;
+
+  /// Recarga el día al deslizar hacia abajo.
+  final Future<void> Function() onRecargar;
   final bool esSuperadmin;
   final Future<void> Function(String claseId) onReservar;
   final Future<void> Function(String claseId) onCancelar;
@@ -490,7 +538,17 @@ class _ContenidoDia extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: onRecargar,
+      child: _listaDelDia(context),
+    );
+  }
+
+  Widget _listaDelDia(BuildContext context) {
     return ListView(
+      // Siempre desplazable para que funcione deslizar hacia abajo aunque el
+      // contenido quepa en pantalla.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
         _PlanDelDia(
@@ -509,6 +567,7 @@ class _ContenidoDia extends StatelessWidget {
         else
           ...vista.franjas.map(
             (franja) => _FranjaCard(
+              key: ValueKey(franja.clase.id),
               franja: franja,
               esSuperadmin: esSuperadmin,
               onReservar: onReservar,
@@ -598,6 +657,7 @@ class _PlanDelDia extends StatelessWidget {
 /// apuntados; las acciones de gestión solo aparecen al superadministrador.
 class _FranjaCard extends ConsumerWidget {
   const _FranjaCard({
+    super.key,
     required this.franja,
     required this.esSuperadmin,
     required this.onReservar,
@@ -825,7 +885,10 @@ class _FranjaExpandible extends ConsumerWidget {
         FutureBuilder<List<Apuntado>>(
           future: ref.read(reservasRepositoryProvider).getApuntados(clase.id),
           builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
+            // En las recargas se sigue mostrando la lista anterior hasta que
+            // llega la nueva: la rueda solo sale en la primera carga.
+            if (snapshot.connectionState == ConnectionState.waiting &&
+                !snapshot.hasData) {
               return const Padding(
                 padding: EdgeInsets.all(8),
                 child: Center(child: CircularProgressIndicator()),

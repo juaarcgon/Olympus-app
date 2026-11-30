@@ -148,7 +148,7 @@ class DiaReservasNotifier extends AsyncNotifier<DiaReservasView> {
   Future<ReservaResult> reservar(String claseId) async {
     final repo = ref.read(reservasRepositoryProvider);
     final resultado = await repo.reservar(claseId);
-    await refrescar();
+    await recargar();
     // El saldo del bono cambia al confirmar una reserva (−1 clase). Invalida
     // las fuentes del saldo para que la UI lo refleje al instante, sin que el
     // Usuario tenga que salir y volver a entrar (Req 4.1).
@@ -161,7 +161,7 @@ class DiaReservasNotifier extends AsyncNotifier<DiaReservasView> {
   Future<void> cancelar(String claseId) async {
     final repo = ref.read(reservasRepositoryProvider);
     await repo.cancelar(claseId);
-    await refrescar();
+    await recargar();
     // Al cancelar puede reembolsarse una clase (+1 si la antelación es >= 2h).
     // Invalida las fuentes del saldo para reflejar el nuevo valor al instante.
     _invalidarSaldo();
@@ -242,6 +242,26 @@ class DiaReservasNotifier extends AsyncNotifier<DiaReservasView> {
   Future<void> refrescar() async {
     state = const AsyncValue<DiaReservasView>.loading();
     state = await AsyncValue.guard(_cargar);
+  }
+
+  /// Vuelve a cargar el día sin pasar por el estado de carga: la pantalla
+  /// mantiene lo que muestra (sin rueda ni tarjetas cerradas) hasta que llegan
+  /// los datos nuevos.
+  ///
+  /// Sirve para ver las reservas de los demás socios, que no generan ningún
+  /// aviso en este dispositivo: la pantalla la llama cada cierto tiempo, al
+  /// volver a la app y al deslizar hacia abajo.
+  ///
+  /// Si [mostrarError] es `false` (recarga automática) y falla, se conserva lo
+  /// que ya había en pantalla. Se descarta el resultado si mientras tanto se
+  /// ha cambiado de día.
+  Future<void> recargar({bool mostrarError = true}) async {
+    if (!mostrarError && state.isLoading) return;
+    final fecha = _fecha;
+    final nuevo = await AsyncValue.guard(_cargar);
+    if (!ref.mounted || fecha != _fecha) return;
+    if (nuevo.hasError && !mostrarError && state.hasValue) return;
+    state = nuevo;
   }
 }
 
