@@ -99,10 +99,10 @@ class ReservaDuplicadaFailure extends Failure {
   ]);
 }
 
-/// El horario de inicio de la Clase no es una franja válida (debe ser en punto).
+/// El horario de inicio de la Clase no es válido (lleva segundos).
 class HorarioClaseInvalidoFailure extends Failure {
   const HorarioClaseInvalidoFailure([
-    super.mensaje = 'Las clases deben empezar en punto (franjas de una hora)',
+    super.mensaje = 'La hora de la clase no es válida',
   ]);
 }
 

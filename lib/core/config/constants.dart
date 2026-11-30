@@ -58,13 +58,20 @@ const int kCancelacionHoras = 2;
 /// 10:00 a 12:00, por ejemplo, produce dos franjas: 10:00–11:00 y 11:00–12:00.
 const int kDuracionFranjaHoras = 1;
 
-/// Comprueba si [horario] es una hora de inicio de franja válida (en punto).
+/// Comprueba si [horario] es una hora de inicio de clase válida.
 ///
-/// Las franjas empiezan siempre en punto (minutos, segundos y milisegundos a
-/// cero). No hay restricción de hora del día: se permite cualquier franja.
+/// Se admite cualquier hora y minuto (p. ej. 9:15); solo se exige que no haya
+/// segundos ni milisegundos.
 bool esHorarioClaseValido(DateTime horario) {
-  return horario.minute == 0 && horario.second == 0 && horario.millisecond == 0;
+  return horario.second == 0 && horario.millisecond == 0;
 }
+
+/// Monitores que se pueden asignar a una clase. El primero es el que viene
+/// elegido por defecto (y el de las clases generadas automáticamente).
+const List<String> kMonitores = ['Vidal', 'Cristina'];
+
+/// Monitor elegido por defecto al crear una clase.
+const String kMonitorPorDefecto = 'Vidal';
 
 /// Comprueba si [aforo] está dentro del rango permitido de una Clase (Req 8.1).
 ///

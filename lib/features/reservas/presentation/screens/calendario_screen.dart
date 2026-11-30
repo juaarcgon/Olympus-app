@@ -30,6 +30,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:table_calendar/table_calendar.dart';
 
@@ -289,11 +290,12 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
     }
     if (!mounted) return;
     if (omitidas == 0) {
-      _mostrarExito(
-        creadas == 1 ? 'Franja creada' : '$creadas franjas creadas',
-      );
+      _mostrarExito(creadas == 1 ? 'Clase creada' : '$creadas clases creadas');
     } else {
-      _mostrarError('Franjas creadas: $creadas · omitidas: $omitidas');
+      _mostrarError(
+        'Clases creadas: $creadas · no creadas: $omitidas '
+        '(ya había clase a esa hora o hubo un error)',
+      );
     }
   }
 
@@ -314,7 +316,7 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
             aforo: datos.aforo,
             monitor: datos.monitor,
           );
-      _mostrarExito('Franja actualizada');
+      _mostrarExito('Clase actualizada');
     } on Failure catch (failure) {
       _mostrarError(failure.mensaje);
     } on Object {
@@ -975,7 +977,7 @@ class _MenuGestionAdmin extends StatelessWidget {
           value: 'anadir',
           child: ListTile(
             leading: Icon(Icons.add),
-            title: Text('Añadir franjas'),
+            title: Text('Añadir clases adicionales'),
           ),
         ),
         PopupMenuItem<String>(
@@ -994,28 +996,28 @@ class _MenuGestionAdmin extends StatelessWidget {
   }
 }
 
-/// Una franja concreta a crear: hora de inicio (en punto) y su monitor.
+/// Una clase concreta a crear: hora de inicio y su monitor.
 class _FranjaGenerada {
   const _FranjaGenerada({required this.hora, required this.monitor});
 
-  /// Hora de inicio de la franja (minutos a cero).
+  /// Hora de inicio de la clase (admite minutos, p. ej. 9:15).
   final TimeOfDay hora;
 
-  /// Monitor asignado a esta franja concreta.
+  /// Monitor asignado a esta clase concreta.
   final String monitor;
 }
 
-/// Datos recogidos por [_RangoFranjasDialog] al crear franjas por rango (Req 8.1).
+/// Datos recogidos por [_RangoFranjasDialog] al crear clases adicionales.
 ///
-/// Un rango de 10:00 a 12:00 produce dos franjas (10–11 y 11–12), cada una con
-/// su propio monitor y compartiendo el mismo [aforo].
+/// Un rango de 18:00 a 20:00 produce dos clases (18–19 y 19–20); uno de 9:15 a
+/// 10:15, una sola. Cada clase lleva su monitor y comparten el [aforo].
 class _DatosFranja {
   const _DatosFranja({required this.aforo, required this.franjas});
 
-  /// Aforo común a todas las franjas del rango; invariante 1..10.
+  /// Aforo común a todas las clases del rango; invariante 1..10.
   final int aforo;
 
-  /// Franjas de una hora generadas a partir del rango, con su monitor.
+  /// Clases de una hora generadas a partir del rango, con su monitor.
   final List<_FranjaGenerada> franjas;
 }
 
@@ -1032,13 +1034,110 @@ class _DatosEdicionFranja {
   final String monitor;
 }
 
-/// Diálogo para generar franjas de una hora a partir de un RANGO (Req 8.1).
+/// Interpreta una hora escrita a mano: "9:15", "09:15", "9.15" o "18".
 ///
-/// El superadministrador elige la hora de inicio y la de fin del rango y el
-/// aforo común; el diálogo calcula las franjas de una hora resultantes (p. ej.
-/// 10:00–12:00 → 10–11 y 11–12) y muestra un campo de monitor por cada franja,
-/// de modo que el monitor pueda variar entre franjas. Al confirmar devuelve un
-/// [_DatosFranja] con el aforo y la lista de franjas con su monitor.
+/// Devuelve `null` si no es una hora válida. Si [admite24] es `true`, acepta
+/// además "24:00" (fin del día), que se devuelve como 24 h y 0 min.
+({int hora, int minuto})? _leerHora(String? texto, {bool admite24 = false}) {
+  final limpio = (texto ?? '').trim().replaceAll('.', ':');
+  final coincidencia = RegExp(r'^(\d{1,2})(?::(\d{2}))?$').firstMatch(limpio);
+  if (coincidencia == null) return null;
+  final hora = int.parse(coincidencia.group(1)!);
+  final minuto = int.parse(coincidencia.group(2) ?? '0');
+  if (minuto > 59) return null;
+  if (hora == 24 && minuto == 0 && admite24) return (hora: 24, minuto: 0);
+  if (hora > 23) return null;
+  return (hora: hora, minuto: minuto);
+}
+
+/// Formatea minutos desde medianoche como "HH:mm".
+String _formatearMinutos(int minutos) {
+  final h = (minutos ~/ 60).toString().padLeft(2, '0');
+  final m = (minutos % 60).toString().padLeft(2, '0');
+  return '$h:$m';
+}
+
+/// Campo de texto para escribir una hora ("9:15", "18:00"...).
+class _CampoHora extends StatelessWidget {
+  const _CampoHora({
+    required this.controller,
+    required this.etiqueta,
+    this.admite24 = false,
+    this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final String etiqueta;
+  final bool admite24;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: TextInputType.datetime,
+      inputFormatters: [
+        FilteringTextInputFormatter.allow(RegExp(r'[0-9:.]')),
+        LengthLimitingTextInputFormatter(5),
+      ],
+      decoration: InputDecoration(
+        labelText: etiqueta,
+        hintText: 'HH:mm',
+        border: const OutlineInputBorder(),
+        prefixIcon: const Icon(Icons.access_time),
+      ),
+      onChanged: onChanged,
+      validator: (valor) => _leerHora(valor, admite24: admite24) == null
+          ? 'Hora no válida (p. ej. 9:15)'
+          : null,
+    );
+  }
+}
+
+/// Selector de monitor entre los de [kMonitores].
+///
+/// Si [valor] no está en la lista (clases antiguas con otro nombre), se añade
+/// como opción para no perderlo al editar.
+class _SelectorMonitor extends StatelessWidget {
+  const _SelectorMonitor({
+    super.key,
+    required this.valor,
+    required this.onChanged,
+    this.etiqueta = 'Monitor',
+  });
+
+  final String valor;
+  final ValueChanged<String> onChanged;
+  final String etiqueta;
+
+  @override
+  Widget build(BuildContext context) {
+    final opciones = [...kMonitores, if (!kMonitores.contains(valor)) valor];
+    return DropdownButtonFormField<String>(
+      initialValue: valor,
+      decoration: InputDecoration(
+        labelText: etiqueta,
+        border: const OutlineInputBorder(),
+        prefixIcon: const Icon(Icons.person_outline),
+      ),
+      items: [
+        for (final monitor in opciones)
+          DropdownMenuItem<String>(value: monitor, child: Text(monitor)),
+      ],
+      onChanged: (nuevo) {
+        if (nuevo != null) onChanged(nuevo);
+      },
+    );
+  }
+}
+
+/// Diálogo para crear clases adicionales a partir de un rango de horas.
+///
+/// Las clases del horario fijo las genera el servidor solo (migración 0021);
+/// este diálogo es para las extra. Se escribe la hora de inicio y la de fin
+/// (admite minutos, p. ej. 9:15 a 10:15) y se crea una clase de una hora por
+/// cada hora completa del rango. Cada clase tiene su selector de monitor
+/// (Vidal por defecto) y todas comparten el aforo.
 class _RangoFranjasDialog extends StatefulWidget {
   const _RangoFranjasDialog();
 
@@ -1048,73 +1147,64 @@ class _RangoFranjasDialog extends StatefulWidget {
 
 class _RangoFranjasDialogState extends State<_RangoFranjasDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _aforoController = TextEditingController();
+  final _desdeController = TextEditingController(text: '18:00');
+  final _hastaController = TextEditingController(text: '19:00');
+  final _aforoController = TextEditingController(text: '$kAforoMax');
 
-  /// Hora de inicio y fin del rango (en punto). El rango [inicio, fin) genera
-  /// una franja de una hora por cada hora entera contenida.
-  int _horaInicio = 10;
-  int _horaFin = 12;
-
-  /// Controladores del monitor de cada franja generada, indexados por hora de
-  /// inicio de la franja. Se conservan entre recálculos para no perder lo
-  /// escrito al ajustar el rango.
-  final Map<int, TextEditingController> _monitores =
-      <int, TextEditingController>{};
+  /// Monitor de cada clase, por minuto de inicio desde medianoche. Se conserva
+  /// al cambiar el rango para no perder lo elegido.
+  final Map<int, String> _monitores = <int, String>{};
 
   @override
   void dispose() {
+    _desdeController.dispose();
+    _hastaController.dispose();
     _aforoController.dispose();
-    for (final c in _monitores.values) {
-      c.dispose();
-    }
     super.dispose();
   }
 
-  /// Horas de inicio de las franjas del rango [_horaInicio, _horaFin).
-  List<int> get _horasFranjas => [
-    for (var h = _horaInicio; h < _horaFin; h += kDuracionFranjaHoras) h,
-  ];
-
-  /// Devuelve (creando si hace falta) el controlador de monitor de la franja
-  /// que empieza a la hora [hora].
-  TextEditingController _controladorMonitor(int hora) {
-    return _monitores.putIfAbsent(hora, TextEditingController.new);
+  /// Minutos de inicio (desde medianoche) de cada clase del rango, o una
+  /// lista vacía si alguna hora no es válida o el rango no da una clase.
+  List<int> get _inicios {
+    final desde = _leerHora(_desdeController.text);
+    final hasta = _leerHora(_hastaController.text, admite24: true);
+    if (desde == null || hasta == null) return const [];
+    final inicio = desde.hora * 60 + desde.minuto;
+    final fin = hasta.hora * 60 + hasta.minuto;
+    const duracion = kDuracionFranjaHoras * 60;
+    return [for (var m = inicio; m + duracion <= fin; m += duracion) m];
   }
 
-  /// Etiqueta "HH:00 - (HH+1):00" de una franja de una hora.
-  String _etiquetaFranja(int hora) {
-    final inicio = hora.toString().padLeft(2, '0');
-    final fin = (hora + 1).toString().padLeft(2, '0');
-    return '$inicio:00 - $fin:00';
-  }
+  String _monitorDe(int minuto) => _monitores[minuto] ?? kMonitorPorDefecto;
 
-  /// Valida el formulario y devuelve el aforo y las franjas con su monitor.
   void _guardar() {
     if (!_formKey.currentState!.validate()) return;
-    if (_horaFin <= _horaInicio) return;
-
-    final franjas = [
-      for (final hora in _horasFranjas)
-        _FranjaGenerada(
-          hora: TimeOfDay(hour: hora, minute: 0),
-          monitor: _controladorMonitor(hora).text.trim(),
-        ),
-    ];
+    final inicios = _inicios;
+    if (inicios.isEmpty) return;
 
     Navigator.of(context).pop(
       _DatosFranja(
         aforo: int.parse(_aforoController.text.trim()),
-        franjas: franjas,
+        franjas: [
+          for (final m in inicios)
+            _FranjaGenerada(
+              hora: TimeOfDay(hour: m ~/ 60, minute: m % 60),
+              monitor: _monitorDe(m),
+            ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final rangoValido = _horaFin > _horaInicio;
+    final inicios = _inicios;
+    final horasEscritas =
+        _leerHora(_desdeController.text) != null &&
+        _leerHora(_hastaController.text, admite24: true) != null;
 
     return AlertDialog(
-      title: const Text('Generar franjas por rango'),
+      title: const Text('Añadir clases adicionales'),
       content: SingleChildScrollView(
         child: Form(
           key: _formKey,
@@ -1122,49 +1212,29 @@ class _RangoFranjasDialogState extends State<_RangoFranjasDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(
+                'Las clases del horario habitual se crean solas. Aquí puedes '
+                'añadir clases extra de una hora.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: _horaInicio,
-                      decoration: const InputDecoration(
-                        labelText: 'Desde',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        for (var h = 0; h <= 23; h++)
-                          DropdownMenuItem<int>(
-                            value: h,
-                            child: Text('${h.toString().padLeft(2, '0')}:00'),
-                          ),
-                      ],
-                      onChanged: (valor) {
-                        if (valor != null) {
-                          setState(() => _horaInicio = valor);
-                        }
-                      },
+                    child: _CampoHora(
+                      controller: _desdeController,
+                      etiqueta: 'Desde',
+                      onChanged: (_) => setState(() {}),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: _horaFin,
-                      decoration: const InputDecoration(
-                        labelText: 'Hasta',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: [
-                        for (var h = 1; h <= 24; h++)
-                          DropdownMenuItem<int>(
-                            value: h,
-                            child: Text('${h.toString().padLeft(2, '0')}:00'),
-                          ),
-                      ],
-                      onChanged: (valor) {
-                        if (valor != null) {
-                          setState(() => _horaFin = valor);
-                        }
-                      },
+                    child: _CampoHora(
+                      controller: _hastaController,
+                      etiqueta: 'Hasta',
+                      admite24: true,
+                      onChanged: (_) => setState(() {}),
                     ),
                   ),
                 ],
@@ -1173,46 +1243,44 @@ class _RangoFranjasDialogState extends State<_RangoFranjasDialog> {
               TextFormField(
                 controller: _aforoController,
                 keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: const InputDecoration(
-                  labelText: 'Aforo (1-10) para todas las franjas',
+                  labelText: 'Aforo ($kAforoMin-$kAforoMax)',
                   border: OutlineInputBorder(),
                 ),
                 validator: (valor) {
                   final numero = int.tryParse(valor?.trim() ?? '');
                   if (numero == null) return 'Introduce un número';
-                  if (numero < 1 || numero > 10) {
-                    return 'El aforo debe estar entre 1 y 10';
+                  if (numero < kAforoMin || numero > kAforoMax) {
+                    return 'El aforo debe estar entre $kAforoMin y $kAforoMax';
                   }
                   return null;
                 },
               ),
               const SizedBox(height: 16),
-              if (!rangoValido)
+              if (horasEscritas && inicios.isEmpty)
                 const Text(
-                  'La hora de fin debe ser posterior a la de inicio.',
+                  'El rango debe durar al menos una hora '
+                  '(por ejemplo, de 9:15 a 10:15).',
                   style: TextStyle(color: Colors.red),
                 )
-              else ...[
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Monitor por franja (${_horasFranjas.length}):',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
+              else if (inicios.isNotEmpty) ...[
+                Text(
+                  inicios.length == 1
+                      ? 'Se creará 1 clase:'
+                      : 'Se crearán ${inicios.length} clases:',
+                  style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 8),
-                for (final hora in _horasFranjas) ...[
-                  TextFormField(
-                    controller: _controladorMonitor(hora),
-                    textCapitalization: TextCapitalization.words,
-                    decoration: InputDecoration(
-                      labelText: 'Monitor ${_etiquetaFranja(hora)}',
-                      border: const OutlineInputBorder(),
-                      prefixIcon: const Icon(Icons.person_outline),
-                    ),
-                    validator: (valor) => (valor?.trim() ?? '').isEmpty
-                        ? 'Indica el monitor'
-                        : null,
+                for (final m in inicios) ...[
+                  _SelectorMonitor(
+                    key: ValueKey(m),
+                    etiqueta:
+                        '${_formatearMinutos(m)} - '
+                        '${_formatearMinutos(m + kDuracionFranjaHoras * 60)}',
+                    valor: _monitorDe(m),
+                    onChanged: (monitor) =>
+                        setState(() => _monitores[m] = monitor),
                   ),
                   const SizedBox(height: 8),
                 ],
@@ -1227,15 +1295,15 @@ class _RangoFranjasDialogState extends State<_RangoFranjasDialog> {
           child: const Text('Cancelar'),
         ),
         FilledButton(
-          onPressed: rangoValido ? _guardar : null,
-          child: const Text('Generar'),
+          onPressed: inicios.isEmpty ? null : _guardar,
+          child: const Text('Crear'),
         ),
       ],
     );
   }
 }
 
-/// Diálogo de edición de una franja existente: hora (en punto), aforo y monitor.
+/// Diálogo de edición de una clase existente: hora, aforo y monitor.
 class _EditarFranjaDialog extends StatefulWidget {
   const _EditarFranjaDialog({required this.claseInicial});
 
@@ -1247,33 +1315,36 @@ class _EditarFranjaDialog extends StatefulWidget {
 
 class _EditarFranjaDialogState extends State<_EditarFranjaDialog> {
   final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _horaController;
   late final TextEditingController _aforoController;
-  late final TextEditingController _monitorController;
-  late int _hora;
+  late String _monitor;
 
   @override
   void initState() {
     super.initState();
     final clase = widget.claseInicial;
-    _hora = clase.horario.hour;
+    _horaController = TextEditingController(
+      text: _formatearMinutos(clase.horario.hour * 60 + clase.horario.minute),
+    );
     _aforoController = TextEditingController(text: clase.aforo.toString());
-    _monitorController = TextEditingController(text: clase.monitor);
+    _monitor = clase.monitor;
   }
 
   @override
   void dispose() {
+    _horaController.dispose();
     _aforoController.dispose();
-    _monitorController.dispose();
     super.dispose();
   }
 
   void _guardar() {
     if (!_formKey.currentState!.validate()) return;
+    final hora = _leerHora(_horaController.text)!;
     Navigator.of(context).pop(
       _DatosEdicionFranja(
-        hora: TimeOfDay(hour: _hora, minute: 0),
+        hora: TimeOfDay(hour: hora.hora, minute: hora.minuto),
         aforo: int.parse(_aforoController.text.trim()),
-        monitor: _monitorController.text.trim(),
+        monitor: _monitor,
       ),
     );
   }
@@ -1281,58 +1352,36 @@ class _EditarFranjaDialogState extends State<_EditarFranjaDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Editar franja'),
+      title: const Text('Editar clase'),
       content: Form(
         key: _formKey,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DropdownButtonFormField<int>(
-              initialValue: _hora,
-              decoration: const InputDecoration(
-                labelText: 'Hora de inicio',
-                border: OutlineInputBorder(),
-                prefixIcon: Icon(Icons.access_time),
-              ),
-              items: [
-                for (var h = 0; h <= 23; h++)
-                  DropdownMenuItem<int>(
-                    value: h,
-                    child: Text('${h.toString().padLeft(2, '0')}:00'),
-                  ),
-              ],
-              onChanged: (valor) {
-                if (valor != null) setState(() => _hora = valor);
-              },
-            ),
+            _CampoHora(controller: _horaController, etiqueta: 'Hora de inicio'),
             const SizedBox(height: 12),
             TextFormField(
               controller: _aforoController,
               keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(
-                labelText: 'Aforo (1-10)',
+                labelText: 'Aforo ($kAforoMin-$kAforoMax)',
                 border: OutlineInputBorder(),
               ),
               validator: (valor) {
                 final numero = int.tryParse(valor?.trim() ?? '');
                 if (numero == null) return 'Introduce un número';
-                if (numero < 1 || numero > 10) {
-                  return 'El aforo debe estar entre 1 y 10';
+                if (numero < kAforoMin || numero > kAforoMax) {
+                  return 'El aforo debe estar entre $kAforoMin y $kAforoMax';
                 }
                 return null;
               },
             ),
             const SizedBox(height: 12),
-            TextFormField(
-              controller: _monitorController,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Monitor',
-                border: OutlineInputBorder(),
-              ),
-              validator: (valor) =>
-                  (valor?.trim() ?? '').isEmpty ? 'Indica el monitor' : null,
+            _SelectorMonitor(
+              valor: _monitor,
+              onChanged: (monitor) => setState(() => _monitor = monitor),
             ),
           ],
         ),

@@ -261,7 +261,13 @@ class ReservasRepositoryImpl implements ReservasRepository {
   /// Un rechazo por política RLS (CRUD de Clases por un no superadministrador)
   /// o la ausencia de sesión (ERRCODE '42501') se interpretan como falta de
   /// autorización (Req 8.2, 7.3).
+  ///
+  /// '23505' es el índice único de `clases.horario` (migración 0021): ya hay
+  /// una clase a esa hora.
   Failure _mapPostgrestException(PostgrestException e) {
+    if (e.code == '23505') {
+      return const OperacionFallidaFailure('Ya hay una clase a esa hora');
+    }
     return const AutorizacionInsuficienteFailure();
   }
 
