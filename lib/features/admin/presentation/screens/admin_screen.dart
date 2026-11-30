@@ -14,6 +14,10 @@
 //       * restablecer bono a 10 (Req 6.5),
 //       * ajustar bono con un campo numérico 0..10 (Req 6.6),
 //       * conceder superadministrador (Req 5.1, 5.2).
+//   - Buscador por nombre, apellidos o correo (sin distinguir tildes) y
+//     filtros rápidos (todos / sin clases / suspendidos).
+//   - Botón "Activar bono" visible en cada Usuario, con confirmación, que
+//     carga el bono completo (10 clases) sin pasar por el menú.
 //
 // Los `Failure` de dominio se muestran como notificaciones rojas en español
 // (p. ej. MaxSuperadminsFailure o AutoeliminacionFailure); nunca se muestran trazas
@@ -27,6 +31,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../shared/widgets/widgets.dart';
 import '../../../profile/domain/entities/profile.dart';
+import '../../domain/usuarios_filtro.dart';
 import '../providers/admin_providers.dart';
 
 /// Pantalla de gestión de Usuarios para superadministradores.
@@ -39,6 +44,18 @@ class AdminScreen extends ConsumerStatefulWidget {
 }
 
 class _AdminScreenState extends ConsumerState<AdminScreen> {
+  /// Texto del buscador.
+  final _busquedaController = TextEditingController();
+
+  /// Filtro rápido seleccionado.
+  FiltroUsuarios _filtro = FiltroUsuarios.todos;
+
+  @override
+  void dispose() {
+    _busquedaController.dispose();
+    super.dispose();
+  }
+
   /// Muestra una notificación de ÉXITO (verde).
   void _mostrarExito(String mensaje) {
     if (!mounted) return;
@@ -91,6 +108,40 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     () => ref.read(adminNotifierProvider.notifier).restablecerBono(usuario.id),
     mensajeExito: 'Bono restablecido a 10 clases',
   );
+
+  /// Activa el bono completo (10 clases) tras confirmar. Es el atajo del botón
+  /// visible de cada Usuario; usa la misma RPC que "Restablecer bono".
+  Future<void> _activarBono(Profile usuario) async {
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Activar bono'),
+        content: Text(
+          '¿Cargar 10 clases a ${usuario.nombre} ${usuario.apellidos}?\n\n'
+          'Saldo actual: ${usuario.saldoClases}. '
+          'El saldo pasará a 10 (no se suman).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Activar'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmado != true) return;
+
+    await _ejecutarAccion(
+      () =>
+          ref.read(adminNotifierProvider.notifier).restablecerBono(usuario.id),
+      mensajeExito: 'Bono activado: ${usuario.nombre} tiene ahora 10 clases',
+    );
+  }
 
   /// Concede el rol de superadministrador a un Usuario (Req 5.1, 5.2).
   Future<void> _concederSuperadmin(Profile usuario) => _ejecutarAccion(
@@ -165,25 +216,66 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
           if (usuarios.isEmpty) {
             return const Center(child: Text('No hay usuarios registrados'));
           }
-          return RefreshIndicator(
-            onRefresh: () => ref.read(adminNotifierProvider.notifier).refresh(),
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              itemCount: usuarios.length,
-              separatorBuilder: (_, _) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final usuario = usuarios[index];
-                return _UsuarioTile(
-                  usuario: usuario,
-                  onSuspender: () => _suspender(usuario),
-                  onReactivar: () => _reactivar(usuario),
-                  onEliminar: () => _eliminar(usuario),
-                  onRestablecerBono: () => _restablecerBono(usuario),
-                  onAjustarBono: () => _ajustarBono(usuario),
-                  onConcederSuperadmin: () => _concederSuperadmin(usuario),
-                );
-              },
-            ),
+          final filtrados = filtrarUsuarios(
+            usuarios,
+            busqueda: _busquedaController.text,
+            filtro: _filtro,
+          );
+          return Column(
+            children: [
+              _BarraBusqueda(
+                controller: _busquedaController,
+                filtro: _filtro,
+                totalUsuarios: usuarios.length,
+                totalFiltrados: filtrados.length,
+                onBusquedaCambiada: () => setState(() {}),
+                onFiltroCambiado: (filtro) => setState(() => _filtro = filtro),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () =>
+                      ref.read(adminNotifierProvider.notifier).refresh(),
+                  child: filtrados.isEmpty
+                      // ListView para que el gesto de refrescar siga funcionando.
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            Padding(
+                              padding: EdgeInsets.all(32),
+                              child: Text(
+                                'Ningún usuario coincide con la búsqueda',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ],
+                        )
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: filtrados.length,
+                          separatorBuilder: (_, _) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final usuario = filtrados[index];
+                            return _UsuarioTile(
+                              usuario: usuario,
+                              onActivarBono: () => _activarBono(usuario),
+                              onSuspender: () => _suspender(usuario),
+                              onReactivar: () => _reactivar(usuario),
+                              onEliminar: () => _eliminar(usuario),
+                              onRestablecerBono: () =>
+                                  _restablecerBono(usuario),
+                              onAjustarBono: () => _ajustarBono(usuario),
+                              onConcederSuperadmin: () =>
+                                  _concederSuperadmin(usuario),
+                            );
+                          },
+                        ),
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -205,6 +297,7 @@ enum _AccionUsuario {
 class _UsuarioTile extends StatelessWidget {
   const _UsuarioTile({
     required this.usuario,
+    required this.onActivarBono,
     required this.onSuspender,
     required this.onReactivar,
     required this.onEliminar,
@@ -214,6 +307,7 @@ class _UsuarioTile extends StatelessWidget {
   });
 
   final Profile usuario;
+  final VoidCallback onActivarBono;
   final VoidCallback onSuspender;
   final VoidCallback onReactivar;
   final VoidCallback onEliminar;
@@ -271,6 +365,21 @@ class _UsuarioTile extends StatelessWidget {
               Text('Saldo: ${usuario.saldoClases}'),
             ],
           ),
+          // Atajo para el caso más habitual: el socio paga y se le carga el
+          // bono. Se oculta si ya lo tiene completo.
+          if (usuario.saldoClases < 10)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: FilledButton.tonalIcon(
+                onPressed: onActivarBono,
+                style: FilledButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: const Icon(Icons.confirmation_number_outlined, size: 18),
+                label: const Text('Activar bono (10)'),
+              ),
+            ),
         ],
       ),
       trailing: PopupMenuButton<_AccionUsuario>(
@@ -339,6 +448,79 @@ class _UsuarioTile extends StatelessWidget {
               leading: Icon(Icons.delete_outline),
               title: Text('Eliminar'),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Buscador y filtros rápidos sobre el listado de Usuarios.
+class _BarraBusqueda extends StatelessWidget {
+  const _BarraBusqueda({
+    required this.controller,
+    required this.filtro,
+    required this.totalUsuarios,
+    required this.totalFiltrados,
+    required this.onBusquedaCambiada,
+    required this.onFiltroCambiado,
+  });
+
+  final TextEditingController controller;
+  final FiltroUsuarios filtro;
+  final int totalUsuarios;
+  final int totalFiltrados;
+  final VoidCallback onBusquedaCambiada;
+  final ValueChanged<FiltroUsuarios> onFiltroCambiado;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            controller: controller,
+            textInputAction: TextInputAction.search,
+            onChanged: (_) => onBusquedaCambiada(),
+            decoration: InputDecoration(
+              hintText: 'Buscar por nombre, apellidos o correo',
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+              isDense: true,
+              suffixIcon: controller.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Borrar búsqueda',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        controller.clear();
+                        onBusquedaCambiada();
+                      },
+                    ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final opcion in FiltroUsuarios.values)
+                ChoiceChip(
+                  label: Text(opcion.etiqueta),
+                  selected: filtro == opcion,
+                  onSelected: (_) => onFiltroCambiado(opcion),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            totalFiltrados == totalUsuarios
+                ? '$totalUsuarios usuarios'
+                : '$totalFiltrados de $totalUsuarios usuarios',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
       ),
