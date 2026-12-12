@@ -140,6 +140,7 @@ class ProfileRepositoryImpl implements ProfileRepository {
       saldoClases: (row['saldo_clases'] as num).toInt(),
       estado: EstadoUsuario.desdeValor(row['estado'] as String),
       rol: RolUsuario.desdeValor(row['rol'] as String),
+      tipoCliente: TipoCliente.desdeValor(row['tipo_cliente'] as String?),
       metadata: metadata,
       createdAt: createdAt,
     );

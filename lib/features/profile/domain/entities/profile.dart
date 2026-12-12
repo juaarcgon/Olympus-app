@@ -51,6 +51,24 @@ enum RolUsuario {
   }
 }
 
+/// Cómo paga un Usuario sus clases (migración 0022).
+enum TipoCliente {
+  /// Socio con bono: cada reserva confirmada descuenta una clase del saldo.
+  bono,
+
+  /// Socio que paga por clase: reserva sin saldo y el administrador le cobra
+  /// la clase suelta.
+  suelto;
+
+  /// Valor textual tal y como se persiste en la columna 	ipo_cliente.
+  String get valor => name;
+
+  /// Construye el tipo a partir de su valor persistido. Un valor ausente o
+  /// desconocido se trata como [bono] (el comportamiento de siempre).
+  static TipoCliente desdeValor(String? valor) =>
+      valor == 'suelto' ? TipoCliente.suelto : TipoCliente.bono;
+}
+
 /// Registro de dominio de un Usuario del gimnasio.
 ///
 /// Inmutable: todos sus campos son `final`. Para derivar una copia modificada
@@ -65,6 +83,7 @@ class Profile {
     this.fotoUrl,
     this.estado = EstadoUsuario.activo,
     this.rol = RolUsuario.usuario,
+    this.tipoCliente = TipoCliente.bono,
     this.metadata = const <String, dynamic>{},
     this.createdAt,
   });
@@ -93,6 +112,9 @@ class Profile {
   /// Rol del Usuario: usuario estándar o superadministrador (Req 5).
   final RolUsuario rol;
 
+  /// Tipo de cliente: con bono o que paga por clase suelta.
+  final TipoCliente tipoCliente;
+
   /// Campos ampliables arbitrarios preservados íntegramente (Req 3.5).
   final Map<String, dynamic> metadata;
 
@@ -104,6 +126,9 @@ class Profile {
 
   /// Indica si el Usuario está activo.
   bool get estaActivo => estado == EstadoUsuario.activo;
+
+  /// Indica si el Usuario paga por clase suelta (sin bono).
+  bool get esSuelto => tipoCliente == TipoCliente.suelto;
 
   /// Devuelve una copia del perfil con los campos indicados reemplazados.
   ///
@@ -119,6 +144,7 @@ class Profile {
     int? saldoClases,
     EstadoUsuario? estado,
     RolUsuario? rol,
+    TipoCliente? tipoCliente,
     Map<String, dynamic>? metadata,
     Object? createdAt = _sentinel,
   }) {
@@ -133,6 +159,7 @@ class Profile {
       saldoClases: saldoClases ?? this.saldoClases,
       estado: estado ?? this.estado,
       rol: rol ?? this.rol,
+      tipoCliente: tipoCliente ?? this.tipoCliente,
       metadata: metadata ?? this.metadata,
       createdAt: identical(createdAt, _sentinel)
           ? this.createdAt
@@ -153,6 +180,7 @@ class Profile {
           saldoClases == other.saldoClases &&
           estado == other.estado &&
           rol == other.rol &&
+          tipoCliente == other.tipoCliente &&
           _mapEquals(metadata, other.metadata) &&
           createdAt == other.createdAt);
 
@@ -166,6 +194,7 @@ class Profile {
     saldoClases,
     estado,
     rol,
+    tipoCliente,
     _mapHash(metadata),
     createdAt,
   );

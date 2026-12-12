@@ -96,6 +96,15 @@ class AdminRemoteDataSource {
     );
   }
 
+  /// Cambia el tipo de cliente (`bono` o `suelto`) del Usuario objetivo vía RPC
+  /// `establecer_tipo_cliente` (migración 0022).
+  Future<void> establecerTipoCliente(String targetUserId, String tipo) async {
+    await _client.rpc(
+      'establecer_tipo_cliente',
+      params: {'target_user_id': targetUserId, 'p_tipo': tipo},
+    );
+  }
+
   /// Concede el rol de superadministrador al Usuario objetivo vía RPC
   /// `conceder_superadmin`, respetando el máximo de dos (Req 5.1, 5.2).
   Future<void> concederSuperadmin(String targetUserId) async {

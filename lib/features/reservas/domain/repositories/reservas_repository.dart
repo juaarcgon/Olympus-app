@@ -17,6 +17,7 @@
 import '../entities/apuntado.dart';
 import '../entities/clase.dart';
 import '../entities/ocupacion_clase.dart';
+import '../entities/ocupacion_dia.dart';
 import '../entities/reserva.dart';
 import '../entities/reserva_result.dart';
 
@@ -89,6 +90,16 @@ abstract class ReservasRepository {
   /// real "confirmadas/aforo" aunque la RLS de `reservas` solo deje al Usuario
   /// normal ver sus propias filas.
   Future<OcupacionClase> getOcupacion(String claseId);
+
+  /// Devuelve el estado de ocupación (semáforo) de cada día con clases futuras
+  /// entre [desde] y [hasta]. La clave es el día como `DateTime.utc(a, m, d)`.
+  ///
+  /// Se apoya en la RPC `ocupacion_rango` (migración 0022): solo conteos, sin
+  /// identidades. Los días sin clases por empezar no aparecen en el mapa.
+  Future<Map<DateTime, EstadoOcupacionDia>> getOcupacionDias({
+    required DateTime desde,
+    required DateTime hasta,
+  });
 
   /// Devuelve la lista nominal de Usuarios apuntados a la Clase [claseId],
   /// ordenada por estado y posición (Req 8.2).

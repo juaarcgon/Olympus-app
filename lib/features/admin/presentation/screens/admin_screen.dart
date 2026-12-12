@@ -29,7 +29,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/error/failures.dart';
+import '../../../../core/config/constants.dart';
 import '../../../../shared/widgets/widgets.dart';
+import '../../../configuracion/configuracion_providers.dart';
 import '../../../profile/domain/entities/profile.dart';
 import '../../domain/usuarios_filtro.dart';
 import '../providers/admin_providers.dart';
@@ -143,6 +145,39 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     );
   }
 
+  /// Cambia al Usuario entre cliente con bono y cliente por clase suelta.
+  Future<void> _cambiarTipoCliente(Profile usuario) {
+    final nuevo = usuario.esSuelto ? TipoCliente.bono : TipoCliente.suelto;
+    return _ejecutarAccion(
+      () => ref
+          .read(adminNotifierProvider.notifier)
+          .establecerTipoCliente(usuario.id, nuevo),
+      mensajeExito: nuevo == TipoCliente.suelto
+          ? '${usuario.nombre} ahora paga por clase suelta'
+          : '${usuario.nombre} ahora usa bono',
+    );
+  }
+
+  /// Abre el diálogo para fijar con cuánta antelación se puede cancelar y
+  /// recuperar la clase del bono, y lo guarda.
+  Future<void> _configurarCancelacion() async {
+    final actual =
+        ref.read(cancelacionMinutosProvider).asData?.value ??
+        kCancelacionMinutosPorDefecto;
+    final minutos = await showDialog<int>(
+      context: context,
+      builder: (_) => _CancelacionDialog(minutosIniciales: actual),
+    );
+    if (minutos == null) return;
+
+    await _ejecutarAccion(
+      () => guardarCancelacionMinutos(ref, minutos),
+      mensajeExito:
+          'Penalización: se pierde la clase si se cancela con menos de '
+          '${formatearAntelacion(minutos)}',
+    );
+  }
+
   /// Concede el rol de superadministrador a un Usuario (Req 5.1, 5.2).
   Future<void> _concederSuperadmin(Profile usuario) => _ejecutarAccion(
     () => ref.read(adminNotifierProvider.notifier).grantSuperadmin(usuario.id),
@@ -204,7 +239,16 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     final estadoUsuarios = ref.watch(adminNotifierProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Administración')),
+      appBar: AppBar(
+        title: const Text('Administración'),
+        actions: [
+          IconButton(
+            tooltip: 'Antelación para cancelar',
+            icon: const Icon(Icons.timer_outlined),
+            onPressed: _configurarCancelacion,
+          ),
+        ],
+      ),
       body: estadoUsuarios.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => _ErrorAdmin(
@@ -268,6 +312,8 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                               onRestablecerBono: () =>
                                   _restablecerBono(usuario),
                               onAjustarBono: () => _ajustarBono(usuario),
+                              onCambiarTipoCliente: () =>
+                                  _cambiarTipoCliente(usuario),
                               onConcederSuperadmin: () =>
                                   _concederSuperadmin(usuario),
                             );
@@ -290,6 +336,7 @@ enum _AccionUsuario {
   eliminar,
   restablecerBono,
   ajustarBono,
+  cambiarTipoCliente,
   concederSuperadmin,
 }
 
@@ -303,6 +350,7 @@ class _UsuarioTile extends StatelessWidget {
     required this.onEliminar,
     required this.onRestablecerBono,
     required this.onAjustarBono,
+    required this.onCambiarTipoCliente,
     required this.onConcederSuperadmin,
   });
 
@@ -313,6 +361,7 @@ class _UsuarioTile extends StatelessWidget {
   final VoidCallback onEliminar;
   final VoidCallback onRestablecerBono;
   final VoidCallback onAjustarBono;
+  final VoidCallback onCambiarTipoCliente;
   final VoidCallback onConcederSuperadmin;
 
   @override
@@ -362,12 +411,16 @@ class _UsuarioTile extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _EstadoChip(estado: usuario.estado),
-              Text('Saldo: ${usuario.saldoClases}'),
+              if (usuario.esSuelto)
+                const _SueltoChip()
+              else
+                Text('Saldo: ${usuario.saldoClases}'),
             ],
           ),
           // Atajo para el caso más habitual: el socio paga y se le carga el
-          // bono. Se oculta si ya lo tiene completo.
-          if (usuario.saldoClases < 10)
+          // bono (y deja de ser cliente por clase). Se oculta si ya lo tiene
+          // completo.
+          if (usuario.esSuelto || usuario.saldoClases < 10)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: FilledButton.tonalIcon(
@@ -396,6 +449,8 @@ class _UsuarioTile extends StatelessWidget {
               onRestablecerBono();
             case _AccionUsuario.ajustarBono:
               onAjustarBono();
+            case _AccionUsuario.cambiarTipoCliente:
+              onCambiarTipoCliente();
             case _AccionUsuario.concederSuperadmin:
               onConcederSuperadmin();
           }
@@ -430,6 +485,19 @@ class _UsuarioTile extends StatelessWidget {
             child: ListTile(
               leading: Icon(Icons.tune),
               title: Text('Ajustar bono'),
+            ),
+          ),
+          PopupMenuItem(
+            value: _AccionUsuario.cambiarTipoCliente,
+            child: ListTile(
+              leading: Icon(
+                usuario.esSuelto
+                    ? Icons.confirmation_number_outlined
+                    : Icons.payments_outlined,
+              ),
+              title: Text(
+                usuario.esSuelto ? 'Cambiar a bono' : 'Cambiar a clase suelta',
+              ),
             ),
           ),
           // Conceder superadministrador solo si aún no lo es (Req 5.1, 5.2).
@@ -654,6 +722,149 @@ class _ErrorAdmin extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Chip que marca a un Usuario que paga por clase suelta, para que el
+/// administrador sepa que hay que cobrarle la clase.
+class _SueltoChip extends StatelessWidget {
+  const _SueltoChip();
+
+  @override
+  Widget build(BuildContext context) {
+    const color = Colors.orange;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color),
+      ),
+      child: const Text(
+        'Por clase (cobrar)',
+        style: TextStyle(color: color, fontSize: 12),
+      ),
+    );
+  }
+}
+
+/// Diálogo para fijar la antelación mínima de cancelación en horas y minutos
+/// (de [kCancelacionMinutosMin] minutos a 24 h). Devuelve el total en minutos o
+/// `null` si se cancela.
+class _CancelacionDialog extends StatefulWidget {
+  const _CancelacionDialog({required this.minutosIniciales});
+
+  final int minutosIniciales;
+
+  @override
+  State<_CancelacionDialog> createState() => _CancelacionDialogState();
+}
+
+class _CancelacionDialogState extends State<_CancelacionDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _horas;
+  late final TextEditingController _minutos;
+
+  @override
+  void initState() {
+    super.initState();
+    _horas = TextEditingController(text: '${widget.minutosIniciales ~/ 60}');
+    _minutos = TextEditingController(text: '${widget.minutosIniciales % 60}');
+  }
+
+  @override
+  void dispose() {
+    _horas.dispose();
+    _minutos.dispose();
+    super.dispose();
+  }
+
+  /// Total de minutos escritos; los campos vacíos cuentan como 0.
+  int get _total {
+    final h = int.tryParse(_horas.text.trim()) ?? 0;
+    final m = int.tryParse(_minutos.text.trim()) ?? 0;
+    return h * 60 + m;
+  }
+
+  String? _validarTotal(String? _) {
+    final m = int.tryParse(_minutos.text.trim()) ?? 0;
+    if (m > 59) return 'Los minutos van de 0 a 59';
+    if (_total < kCancelacionMinutosMin) {
+      return 'Mínimo $kCancelacionMinutosMin minutos';
+    }
+    if (_total > kCancelacionMinutosMax) return 'Máximo 24 horas';
+    return null;
+  }
+
+  void _confirmar() {
+    final form = _formKey.currentState;
+    if (form == null || !form.validate()) return;
+    Navigator.of(context).pop(_total);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Antelación para cancelar'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Si un socio cancela con menos antelación que esta, pierde la '
+              'clase del bono. Entre 5 minutos y 24 horas.',
+            ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _horas,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Horas',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: _validarTotal,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _minutos,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Minutos',
+                      border: OutlineInputBorder(),
+                    ),
+                    onFieldSubmitted: (_) => _confirmar(),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(onPressed: _confirmar, child: const Text('Guardar')),
+      ],
     );
   }
 }

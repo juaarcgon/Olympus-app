@@ -320,8 +320,12 @@ class _FormularioPerfil extends StatelessWidget {
             // Saldo de clases: SOLO LECTURA (Req 3.1, 3.3). El Usuario estándar
             // no puede modificar su saldo desde esta pantalla.
             _CampoSoloLectura(
-              etiqueta: 'Saldo de clases',
-              valor: '${profile.saldoClases}',
+              etiqueta: profile.esSuelto
+                  ? 'Tipo de cliente'
+                  : 'Saldo de clases',
+              valor: profile.esSuelto
+                  ? 'Pago por clase suelta'
+                  : '${profile.saldoClases}',
               icono: Icons.confirmation_number_outlined,
             ),
             const SizedBox(height: 32),

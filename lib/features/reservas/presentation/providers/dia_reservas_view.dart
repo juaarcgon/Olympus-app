@@ -82,10 +82,18 @@ class FranjaReserva {
   /// [kCancelacionHoras] (2 h) de antelación, igual que la RPC
   /// `cancelar_reserva` (Req 8.7, 8.8). Cancelar una entrada en lista de
   /// espera nunca cuesta clase (Req 8.11).
-  bool get cancelarSinDevolucion =>
+  ///
+  /// [antelacionMinutos] es la antelación que fija el administrador. Un
+  /// cliente suelto ([esSuelto]) no tiene bono que devolver, así que nunca ve
+  /// este aviso.
+  bool cancelarSinDevolucion({
+    int antelacionMinutos = kCancelacionMinutosPorDefecto,
+    bool esSuelto = false,
+  }) =>
+      !esSuelto &&
       tengoConfirmada &&
       clase.horario.toUtc().difference(DateTime.now().toUtc()) <
-          const Duration(hours: kCancelacionHoras);
+          Duration(minutes: antelacionMinutos);
 
   /// Indica si el Usuario tiene una reserva confirmada en esta franja.
   bool get tengoConfirmada => miReserva?.esConfirmada ?? false;

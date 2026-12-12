@@ -29,6 +29,7 @@ import '../../data/repositories/reservas_repository_impl.dart';
 import '../../domain/entities/clase.dart';
 import '../../domain/entities/entrenamiento_dia.dart';
 import '../../domain/entities/ocupacion_clase.dart';
+import '../../domain/entities/ocupacion_dia.dart';
 import '../../domain/entities/reserva_result.dart';
 import '../../domain/repositories/entrenamiento_repository.dart';
 import '../../domain/repositories/reservas_repository.dart';
@@ -69,6 +70,32 @@ final diaSeleccionadoProvider =
     NotifierProvider<DiaSeleccionadoNotifier, DateTime>(
       DiaSeleccionadoNotifier.new,
     );
+
+/// Semáforo de ocupación de los días visibles del mes [mes] (cualquier día del
+/// mes; se normaliza a su primer día).
+///
+/// Carga el mes completo más una semana a cada lado, que es lo que puede
+/// mostrar la cuadrícula del calendario. Si la consulta falla (sin red o
+/// migración 0022 sin aplicar) devuelve un mapa vacío: el calendario se ve igual
+/// pero sin puntos. Se invalida tras cualquier cambio en las reservas.
+final ocupacionMesProvider =
+    FutureProvider.family<Map<DateTime, EstadoOcupacionDia>, DateTime>((
+      ref,
+      mes,
+    ) async {
+      final repo = ref.read(reservasRepositoryProvider);
+      final primero = DateTime(mes.year, mes.month, 1);
+      final inicio = DateTime(primero.year, primero.month, primero.day - 7);
+      final fin = DateTime(primero.year, primero.month + 1, 1 + 7);
+      try {
+        return await repo.getOcupacionDias(
+          desde: horaGimnasioAUtc(inicio.year, inicio.month, inicio.day, 0),
+          hasta: horaGimnasioAUtc(fin.year, fin.month, fin.day, 0),
+        );
+      } on Object {
+        return const <DateTime, EstadoOcupacionDia>{};
+      }
+    });
 
 /// `AsyncNotifier` que carga la vista agregada del día seleccionado (Req 8.1).
 ///
@@ -240,6 +267,7 @@ class DiaReservasNotifier extends AsyncNotifier<DiaReservasView> {
 
   /// Vuelve a cargar la vista del día desde el backend (Req 8.1).
   Future<void> refrescar() async {
+    ref.invalidate(ocupacionMesProvider);
     state = const AsyncValue<DiaReservasView>.loading();
     state = await AsyncValue.guard(_cargar);
   }
@@ -257,6 +285,7 @@ class DiaReservasNotifier extends AsyncNotifier<DiaReservasView> {
   /// ha cambiado de día.
   Future<void> recargar({bool mostrarError = true}) async {
     if (!mostrarError && state.isLoading) return;
+    ref.invalidate(ocupacionMesProvider);
     final fecha = _fecha;
     final nuevo = await AsyncValue.guard(_cargar);
     if (!ref.mounted || fecha != _fecha) return;

@@ -40,10 +40,12 @@ import '../../../../core/error/failures.dart';
 import '../../../../core/utils/gym_timezone.dart';
 import '../../../../shared/widgets/widgets.dart';
 import '../../../bono/presentation/providers/providers.dart';
+import '../../../configuracion/configuracion_providers.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
 import '../../domain/entities/apuntado.dart';
 import '../../domain/entities/clase.dart';
 import '../../domain/entities/entrenamiento_dia.dart';
+import '../../domain/entities/ocupacion_dia.dart';
 import '../providers/dia_reservas_view.dart';
 import '../providers/reservas_providers.dart';
 
@@ -190,8 +192,20 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
         .franjas
         .where((f) => f.clase.id == claseId)
         .firstOrNull;
-    if (franja != null && franja.cancelarSinDevolucion) {
-      final confirmado = await _confirmarCancelacionSinDevolucion(franja.clase);
+    final antelacion =
+        ref.read(cancelacionMinutosProvider).asData?.value ??
+        kCancelacionMinutosPorDefecto;
+    final esSuelto =
+        ref.read(profileNotifierProvider).asData?.value.esSuelto ?? false;
+    if (franja != null &&
+        franja.cancelarSinDevolucion(
+          antelacionMinutos: antelacion,
+          esSuelto: esSuelto,
+        )) {
+      final confirmado = await _confirmarCancelacionSinDevolucion(
+        franja.clase,
+        antelacion,
+      );
       if (confirmado != true || !mounted) return;
     }
 
@@ -207,7 +221,10 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
 
   /// Avisa de que cancelar ahora la clase [clase] no devuelve la clase al bono
   /// y devuelve `true` si el Usuario confirma la cancelación.
-  Future<bool?> _confirmarCancelacionSinDevolucion(Clase clase) {
+  Future<bool?> _confirmarCancelacionSinDevolucion(
+    Clase clase,
+    int antelacionMinutos,
+  ) {
     final h = clase.horario.hour.toString().padLeft(2, '0');
     final m = clase.horario.minute.toString().padLeft(2, '0');
     return showDialog<bool>(
@@ -216,7 +233,8 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
         icon: const Icon(Icons.warning_amber_rounded),
         title: const Text('Vas a perder la clase'),
         content: Text(
-          'Faltan menos de $kCancelacionHoras horas para la clase de las '
+          'Faltan menos de ${formatearAntelacion(antelacionMinutos)} para la '
+          'clase de las '
           '$h:$m. Si cancelas ahora, la plaza se libera pero la clase no se '
           'devuelve a tu bono.',
         ),
@@ -391,6 +409,18 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
     // prellenar el editor de plan desde el menú de gestión (Req 8.1).
     final planActual = estadoDia.asData?.value.plan;
 
+    // Semáforo del mes visible. `.value` conserva el último dato mientras se
+    // recarga, para que los puntos no parpadeen.
+    final ocupacion =
+        ref
+            .watch(
+              ocupacionMesProvider(
+                DateTime(_focusedDay.year, _focusedDay.month),
+              ),
+            )
+            .value ??
+        const <DateTime, EstadoOcupacionDia>{};
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Calendario'),
@@ -411,6 +441,9 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
             lastDay: _lastDay,
             focusedDay: _focusedDay,
             diaSeleccionado: diaSeleccionado,
+            ocupacion: ocupacion,
+            onPageChanged: (focusedDay) =>
+                setState(() => _focusedDay = focusedDay),
             onDaySelected: (selectedDay, focusedDay) {
               setState(() => _focusedDay = focusedDay);
               ref
@@ -457,6 +490,22 @@ class _IndicadorSaldoBono extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // Quien paga por clase no tiene bono: se indica en lugar del saldo.
+    final esSuelto =
+        ref.watch(profileNotifierProvider).asData?.value.esSuelto ?? false;
+    if (esSuelto) {
+      return const Padding(
+        padding: EdgeInsets.only(right: 12),
+        child: Center(
+          child: Chip(
+            avatar: Icon(Icons.payments_outlined, size: 18),
+            label: Text('Por clase'),
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+      );
+    }
+
     final saldo = ref.watch(saldoBonoProvider);
     return saldo.maybeWhen(
       data: (clases) => Padding(
@@ -474,36 +523,119 @@ class _IndicadorSaldoBono extends ConsumerWidget {
   }
 }
 
+/// Color del punto del semáforo para cada estado de ocupación del día.
+Color _colorSemaforo(EstadoOcupacionDia estado) => switch (estado) {
+  EstadoOcupacionDia.libre => Colors.green,
+  EstadoOcupacionDia.parcial => Colors.amber,
+  EstadoOcupacionDia.completo => Colors.red,
+};
+
 /// Calendario mensual para elegir el día (table_calendar).
+///
+/// Bajo cada día con clases por empezar dibuja un punto de semáforo: verde si
+/// está libre, amarillo si está parcialmente ocupado y rojo si está completo.
 class _Calendario extends StatelessWidget {
   const _Calendario({
     required this.firstDay,
     required this.lastDay,
     required this.focusedDay,
     required this.diaSeleccionado,
+    required this.ocupacion,
     required this.onDaySelected,
+    required this.onPageChanged,
   });
 
   final DateTime firstDay;
   final DateTime lastDay;
   final DateTime focusedDay;
   final DateTime diaSeleccionado;
+
+  /// Estado de ocupación por día (clave `DateTime.utc(a, m, d)`).
+  final Map<DateTime, EstadoOcupacionDia> ocupacion;
   final OnDaySelected onDaySelected;
+  final void Function(DateTime focusedDay) onPageChanged;
 
   @override
   Widget build(BuildContext context) {
-    return TableCalendar<void>(
-      firstDay: firstDay,
-      lastDay: lastDay,
-      focusedDay: focusedDay,
-      // Formato europeo de España: semana de lunes a domingo y textos
-      // (meses y días) en español.
-      locale: 'es_ES',
-      startingDayOfWeek: StartingDayOfWeek.monday,
-      availableGestures: AvailableGestures.horizontalSwipe,
-      headerStyle: const HeaderStyle(formatButtonVisible: false),
-      selectedDayPredicate: (day) => isSameDay(day, diaSeleccionado),
-      onDaySelected: onDaySelected,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TableCalendar<EstadoOcupacionDia>(
+          firstDay: firstDay,
+          lastDay: lastDay,
+          focusedDay: focusedDay,
+          // Formato europeo de España: semana de lunes a domingo y textos
+          // (meses y días) en español.
+          locale: 'es_ES',
+          startingDayOfWeek: StartingDayOfWeek.monday,
+          availableGestures: AvailableGestures.horizontalSwipe,
+          headerStyle: const HeaderStyle(formatButtonVisible: false),
+          selectedDayPredicate: (day) => isSameDay(day, diaSeleccionado),
+          onDaySelected: onDaySelected,
+          onPageChanged: onPageChanged,
+          eventLoader: (day) {
+            final estado =
+                ocupacion[DateTime.utc(day.year, day.month, day.day)];
+            return estado == null ? const [] : [estado];
+          },
+          calendarBuilders: CalendarBuilders<EstadoOcupacionDia>(
+            markerBuilder: (context, day, events) {
+              if (events.isEmpty) return null;
+              return Positioned(
+                bottom: 4,
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _colorSemaforo(events.first),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const _LeyendaSemaforo(),
+      ],
+    );
+  }
+}
+
+/// Leyenda de los colores del semáforo bajo el calendario.
+class _LeyendaSemaforo extends StatelessWidget {
+  const _LeyendaSemaforo();
+
+  @override
+  Widget build(BuildContext context) {
+    final estilo = Theme.of(context).textTheme.bodySmall;
+
+    Widget item(EstadoOcupacionDia estado, String texto) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _colorSemaforo(estado),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(texto, style: estilo),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 16,
+        children: [
+          item(EstadoOcupacionDia.libre, 'Libre'),
+          item(EstadoOcupacionDia.parcial, 'Parcial'),
+          item(EstadoOcupacionDia.completo, 'Completo'),
+        ],
+      ),
     );
   }
 }
@@ -917,6 +1049,11 @@ class _FranjaExpandible extends ConsumerWidget {
                         ? 'Plaza confirmada'
                         : 'Lista de espera (posición ${apuntado.posicion})';
                     final soyYo = apuntado.userId == miId;
+                    // Solo el superadministrador recibe `esSuelto`: el nombre sale
+                    // en naranja (en vez de negro) para que sepa a quién hay
+                    // que cobrar la clase.
+                    final cobrar = apuntado.esSuelto;
+                    const naranja = Colors.orange;
                     return ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
@@ -929,11 +1066,30 @@ class _FranjaExpandible extends ConsumerWidget {
                         soyYo
                             ? '${apuntado.nombreCompleto} (tú)'
                             : apuntado.nombreCompleto,
-                        style: soyYo
-                            ? const TextStyle(fontWeight: FontWeight.bold)
+                        style: soyYo || cobrar
+                            ? TextStyle(
+                                fontWeight: soyYo ? FontWeight.bold : null,
+                                color: cobrar ? naranja.shade800 : null,
+                              )
                             : null,
                       ),
                       subtitle: Text(estado),
+                      trailing: cobrar
+                          ? Chip(
+                              label: Text(
+                                apuntado.esConfirmado
+                                    ? 'Cobrar clase'
+                                    : 'Cobrar si entra',
+                              ),
+                              avatar: const Icon(
+                                Icons.payments_outlined,
+                                size: 16,
+                              ),
+                              backgroundColor: naranja.withValues(alpha: 0.25),
+                              side: const BorderSide(color: naranja),
+                              visualDensity: VisualDensity.compact,
+                            )
+                          : null,
                     );
                   })
                   .toList(growable: false),

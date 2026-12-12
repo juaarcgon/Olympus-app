@@ -52,6 +52,19 @@ const int kPasswordMinLength = 8;
 /// reembolsa una (1) clase; con menos antelación no hay reembolso (Req 8.7, 8.8).
 const int kCancelacionHoras = 2;
 
+/// Antelación de cancelación por defecto, en minutos (2 h).
+///
+/// El administrador puede cambiarla (migración 0022, tabla configuracion);
+/// este valor se usa mientras no se haya leído la configuración del servidor.
+const int kCancelacionMinutosPorDefecto = kCancelacionHoras * 60;
+
+/// Antelación mínima configurable para cancelar con reembolso, en minutos.
+const int kCancelacionMinutosMin = 5;
+
+/// Antelación máxima configurable para cancelar con reembolso, en minutos
+/// (24 h).
+const int kCancelacionMinutosMax = 24 * 60;
+
 /// Duración fija de cada franja de Clase, en horas.
 ///
 /// Las Clases se generan en franjas consecutivas de una (1) hora. Un rango de

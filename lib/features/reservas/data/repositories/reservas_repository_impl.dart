@@ -28,6 +28,7 @@ import '../../../../core/utils/gym_timezone.dart';
 import '../../domain/entities/apuntado.dart';
 import '../../domain/entities/clase.dart';
 import '../../domain/entities/ocupacion_clase.dart';
+import '../../domain/entities/ocupacion_dia.dart';
 import '../../domain/entities/reserva.dart';
 import '../../domain/entities/reserva_result.dart';
 import '../../domain/repositories/reservas_repository.dart';
@@ -157,6 +158,34 @@ class ReservasRepositoryImpl implements ReservasRepository {
   }
 
   @override
+  Future<Map<DateTime, EstadoOcupacionDia>> getOcupacionDias({
+    required DateTime desde,
+    required DateTime hasta,
+  }) async {
+    try {
+      final rows = await _dataSource.fetchOcupacionRango(desde, hasta);
+      final clases = rows.map(
+        (row) => OcupacionHorario(
+          horario: DateTime.parse(row['horario'] as String),
+          aforo: (row['aforo'] as num).toInt(),
+          confirmadas: (row['confirmadas'] as num?)?.toInt() ?? 0,
+        ),
+      );
+      return agruparOcupacionPorDia(
+        clases,
+        ahora: DateTime.now(),
+        // El día se cuenta en hora de España, igual que el calendario.
+        diaDe: (horario) {
+          final local = utcAHoraGimnasio(horario);
+          return (anio: local.year, mes: local.month, dia: local.day);
+        },
+      );
+    } on PostgrestException catch (e) {
+      throw _mapPostgrestException(e);
+    }
+  }
+
+  @override
   Future<List<Apuntado>> getApuntados(String claseId) async {
     try {
       final rows = await _dataSource.fetchApuntados(claseId);
@@ -232,6 +261,7 @@ class ReservasRepositoryImpl implements ReservasRepository {
       apellidos: (row['apellidos'] as String?) ?? '',
       status: ReservaStatus.desdeValor(row['status'] as String),
       posicion: posicionRaw is num ? posicionRaw.toInt() : null,
+      esSuelto: row['es_suelto'] == true,
     );
   }
 

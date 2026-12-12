@@ -32,6 +32,10 @@ const String kCancelarRpc = 'cancelar_reserva';
 /// exponer identidades (migración 0008).
 const String kOcupacionRpc = 'ocupacion_clase';
 
+/// Nombre de la RPC de solo lectura con la ocupación de todas las Clases de un
+/// rango de fechas, para el semáforo del calendario (migración 0022).
+const String kOcupacionRangoRpc = 'ocupacion_rango';
+
 /// Nombre de la RPC de solo lectura que devuelve la lista de apuntados de una
 /// Clase (nombre, apellidos, estado y posición) a cualquier Usuario autenticado
 /// (migración 0014).
@@ -176,6 +180,25 @@ class ReservasRemoteDataSource {
         .eq('user_id', userId)
         .inFilter('clase_id', claseIds);
     return List<Map<String, dynamic>>.from(rows);
+  }
+
+  /// Lee la ocupación (horario, aforo y plazas confirmadas) de todas las
+  /// Clases entre [desde] y [hasta] mediante la RPC `ocupacion_rango`
+  /// (migración 0022). No devuelve identidades.
+  Future<List<Map<String, dynamic>>> fetchOcupacionRango(
+    DateTime desde,
+    DateTime hasta,
+  ) async {
+    final rows = await _client.rpc(
+      kOcupacionRangoRpc,
+      params: <String, dynamic>{
+        'p_desde': desde.toUtc().toIso8601String(),
+        'p_hasta': hasta.toUtc().toIso8601String(),
+      },
+    );
+    return List<Map<String, dynamic>>.from(
+      (rows as List).map((r) => Map<String, dynamic>.from(r as Map)),
+    );
   }
 
   /// Lee la lista de apuntados de la Clase [claseId] mediante la RPC de solo

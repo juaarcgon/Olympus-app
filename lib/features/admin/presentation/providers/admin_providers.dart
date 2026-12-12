@@ -84,6 +84,11 @@ class AdminNotifier extends AsyncNotifier<List<Profile>> {
   Future<void> ajustarBono(String userId, int valor) =>
       _ejecutarYRefrescar((repo) => repo.ajustarBono(userId, valor));
 
+  /// Cambia el tipo de cliente (bono / clase suelta) de un Usuario y refresca
+  /// la lista.
+  Future<void> establecerTipoCliente(String userId, TipoCliente tipo) =>
+      _ejecutarYRefrescar((repo) => repo.establecerTipoCliente(userId, tipo));
+
   /// Concede el rol de superadministrador a un Usuario (Req 5.1, 5.2) y
   /// refresca la lista.
   ///

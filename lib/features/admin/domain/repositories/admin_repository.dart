@@ -49,6 +49,11 @@ abstract class AdminRepository {
   /// [AutorizacionInsuficienteFailure] si el llamante no es superadministrador.
   Future<void> ajustarBono(String userId, int valor);
 
+  /// Cambia el tipo de cliente del Usuario: con bono o que paga por clase
+  /// suelta (migración 0022). Un cliente suelto reserva sin saldo y el
+  /// administrador le cobra la clase aparte.
+  Future<void> establecerTipoCliente(String userId, TipoCliente tipo);
+
   /// Concede el rol de superadministrador al Usuario indicado respetando el
   /// máximo de dos (2) superadministradores del Sistema (Req 5.1, 5.2).
   ///

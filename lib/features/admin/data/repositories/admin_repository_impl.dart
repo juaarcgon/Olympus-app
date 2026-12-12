@@ -71,6 +71,10 @@ class AdminRepositoryImpl implements AdminRepository {
       _ejecutarRpc(() => _dataSource.ajustarBono(userId, valor));
 
   @override
+  Future<void> establecerTipoCliente(String userId, TipoCliente tipo) =>
+      _ejecutarRpc(() => _dataSource.establecerTipoCliente(userId, tipo.valor));
+
+  @override
   Future<void> grantSuperadmin(String userId) =>
       _ejecutarRpc(() => _dataSource.concederSuperadmin(userId));
 
@@ -108,6 +112,7 @@ class AdminRepositoryImpl implements AdminRepository {
       saldoClases: (row['saldo_clases'] as num).toInt(),
       estado: EstadoUsuario.desdeValor(row['estado'] as String),
       rol: RolUsuario.desdeValor(row['rol'] as String),
+      tipoCliente: TipoCliente.desdeValor(row['tipo_cliente'] as String?),
       metadata: metadata,
       createdAt: createdAt,
     );

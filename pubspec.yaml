@@ -1,4 +1,4 @@
-name: olympus
+﻿name: olympus
 description: "A new Flutter project."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.1+8
+version: 1.0.2+9
 
 environment:
   sdk: ^3.12.2
@@ -31,8 +31,8 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # Localización oficial de Flutter (textos de widgets Material/Cupertino en
-  # español) y datos de formato de fecha para es_ES (calendario europeo).
+  # LocalizaciÃ³n oficial de Flutter (textos de widgets Material/Cupertino en
+  # espaÃ±ol) y datos de formato de fecha para es_ES (calendario europeo).
   flutter_localizations:
     sdk: flutter
   intl: any
@@ -46,7 +46,7 @@ dependencies:
   table_calendar: 3.2.1
   timezone: ^0.10.0
   # Notificaciones push (Firebase Cloud Messaging) para avisar al Usuario
-  # cuando pasa de la lista de espera a tener plaza. Solo se usa la mensajería
+  # cuando pasa de la lista de espera a tener plaza. Solo se usa la mensajerÃ­a
   # de Firebase; auth y datos siguen en Supabase. Versiones fijadas.
   firebase_core: 5.1.0
   firebase_messaging: 17.0.1
@@ -63,29 +63,29 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
   glados: ^1.1.7
-  # Genera los iconos de launcher de Android/iOS a partir de un único PNG
+  # Genera los iconos de launcher de Android/iOS a partir de un Ãºnico PNG
   # (assets/icon/app_icon.png). Ejecutar: dart run flutter_launcher_icons
   flutter_launcher_icons: ^0.14.4
 
-# Configuración del generador de iconos de launcher.
+# ConfiguraciÃ³n del generador de iconos de launcher.
 #
-# Coloca tu logo como un único PNG cuadrado de 1024x1024 px en
+# Coloca tu logo como un Ãºnico PNG cuadrado de 1024x1024 px en
 # assets/icon/app_icon.png y ejecuta `dart run flutter_launcher_icons`.
-# La herramienta genera todos los tamaños de Android (mipmap-*) e iOS
-# (AppIcon.appiconset) automáticamente.
+# La herramienta genera todos los tamaÃ±os de Android (mipmap-*) e iOS
+# (AppIcon.appiconset) automÃ¡ticamente.
 flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/icon/app_icon.png"
-  # iOS no admite transparencia: usa una versión a sangre (el cuadrado azul
+  # iOS no admite transparencia: usa una versiÃ³n a sangre (el cuadrado azul
   # recortado, sin margen transparente) para que no salga un marco blanco.
   image_path_ios: "assets/icon/app_icon_ios.png"
   # Fondo azul del logo para el icono adaptativo de Android, de modo que si el
-  # sistema aplica una máscara circular el relleno coincide con el del logo.
+  # sistema aplica una mÃ¡scara circular el relleno coincide con el del logo.
   adaptive_icon_background: "#0A2A66"
   adaptive_icon_foreground: "assets/icon/app_icon.png"
-  # Reducción del logo dentro del icono adaptativo (por defecto 16 %). Con 6 %
-  # el cuadrado azul llena la máscara y "OLYMPUS" cabe en la máscara circular.
+  # ReducciÃ³n del logo dentro del icono adaptativo (por defecto 16 %). Con 6 %
+  # el cuadrado azul llena la mÃ¡scara y "OLYMPUS" cabe en la mÃ¡scara circular.
   adaptive_icon_foreground_inset: 6
   # Elimina el canal alfa en iOS (requisito de la App Store).
   remove_alpha_ios: true

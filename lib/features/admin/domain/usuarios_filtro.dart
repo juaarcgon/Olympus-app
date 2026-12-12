@@ -15,6 +15,9 @@ enum FiltroUsuarios {
   /// Usuarios con el bono vacío (saldo 0): los que hay que activar.
   sinClases('Sin clases'),
 
+  /// Usuarios que pagan por clase suelta (sin bono).
+  sueltos('Por clase'),
+
   /// Usuarios suspendidos.
   suspendidos('Suspendidos');
 
@@ -39,7 +42,9 @@ List<Profile> filtrarUsuarios(
       .where((u) {
         final cumpleFiltro = switch (filtro) {
           FiltroUsuarios.todos => true,
-          FiltroUsuarios.sinClases => u.saldoClases <= 0,
+          // Un cliente suelto no tiene bono: no cuenta como "sin clases".
+          FiltroUsuarios.sinClases => !u.esSuelto && u.saldoClases <= 0,
+          FiltroUsuarios.sueltos => u.esSuelto,
           FiltroUsuarios.suspendidos => !u.estaActivo,
         };
         if (!cumpleFiltro) return false;

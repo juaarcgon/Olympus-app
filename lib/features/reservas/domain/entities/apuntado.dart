@@ -16,6 +16,7 @@ class Apuntado {
     required this.apellidos,
     required this.status,
     this.posicion,
+    this.esSuelto = false,
   });
 
   /// Id del Usuario apuntado.
@@ -33,6 +34,10 @@ class Apuntado {
   /// Posición FIFO en la lista de espera; `null` si está confirmado.
   final int? posicion;
 
+  /// Si paga por clase suelta (hay que cobrarle). Solo viene a `true` cuando
+  /// quien consulta es superadministrador; para el resto es siempre `false`.
+  final bool esSuelto;
+
   /// Nombre completo "nombre apellidos" (sin espacios sobrantes).
   String get nombreCompleto => '$nombre $apellidos'.trim();
 
@@ -48,10 +53,12 @@ class Apuntado {
           nombre == other.nombre &&
           apellidos == other.apellidos &&
           status == other.status &&
-          posicion == other.posicion);
+          posicion == other.posicion &&
+          esSuelto == other.esSuelto);
 
   @override
-  int get hashCode => Object.hash(userId, nombre, apellidos, status, posicion);
+  int get hashCode =>
+      Object.hash(userId, nombre, apellidos, status, posicion, esSuelto);
 
   @override
   String toString() =>
