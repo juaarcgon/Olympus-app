@@ -84,14 +84,13 @@ class FranjaReserva {
   /// espera nunca cuesta clase (Req 8.11).
   ///
   /// [antelacionMinutos] es la antelación que fija el administrador. Un
-  /// cliente suelto ([esSuelto]) no tiene bono que devolver, así que nunca ve
-  /// este aviso.
+  /// plaza marcada para cobrar (cliente suelto o bono sin saldo) no tiene bono
+  /// que devolver, así que nunca ve este aviso.
   bool cancelarSinDevolucion({
     int antelacionMinutos = kCancelacionMinutosPorDefecto,
-    bool esSuelto = false,
   }) =>
-      !esSuelto &&
       tengoConfirmada &&
+      !(miReserva?.cobrar ?? false) &&
       clase.horario.toUtc().difference(DateTime.now().toUtc()) <
           Duration(minutes: antelacionMinutos);
 

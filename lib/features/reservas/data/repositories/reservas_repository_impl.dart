@@ -245,6 +245,7 @@ class ReservasRepositoryImpl implements ReservasRepository {
       status: ReservaStatus.desdeValor(row['status'] as String),
       posicion: posicionRaw is num ? posicionRaw.toInt() : null,
       createdAt: createdAt,
+      cobrar: row['cobrar'] == true,
     );
   }
 
@@ -282,7 +283,10 @@ class ReservasRepositoryImpl implements ReservasRepository {
         saldoResultante: saldo,
       );
     }
-    return ReservaResult.confirmada(saldoResultante: saldo);
+    return ReservaResult.confirmada(
+      saldoResultante: saldo,
+      cobrar: json['cobrar'] == true,
+    );
   }
 
   /// Traduce una [PostgrestException] del CRUD de Clases o de la cancelación a

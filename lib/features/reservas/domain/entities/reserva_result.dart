@@ -55,17 +55,20 @@ class ReservaResult {
     required this.saldoResultante,
     this.posicion,
     this.reserva,
+    this.cobrar = false,
   });
 
   /// Crea un resultado de reserva confirmada (aforo libre).
   const ReservaResult.confirmada({
     required int saldoResultante,
     Reserva? reserva,
+    bool cobrar = false,
   }) : this(
          outcome: ReservaOutcome.confirmada,
          saldoResultante: saldoResultante,
          posicion: null,
          reserva: reserva,
+         cobrar: cobrar,
        );
 
   /// Crea un resultado de entrada en lista de espera (aforo completo).
@@ -91,6 +94,9 @@ class ReservaResult {
 
   /// Fila de reserva creada, si la operación la expone; puede ser `null`.
   final Reserva? reserva;
+
+  /// Si la clase no se ha descontado del bono y el gimnasio la cobrará aparte.
+  final bool cobrar;
 
   /// Indica si la reserva quedó confirmada.
   bool get esConfirmada => outcome == ReservaOutcome.confirmada;

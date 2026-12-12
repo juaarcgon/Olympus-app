@@ -38,6 +38,7 @@ class Reserva {
     required this.status,
     this.posicion,
     this.createdAt,
+    this.cobrar = false,
   });
 
   /// Identificador único de la Reserva.
@@ -59,6 +60,9 @@ class Reserva {
   /// Fecha de creación; usada como desempate de orden; `null` si no se conoce.
   final DateTime? createdAt;
 
+  /// Si la plaza no se pagó con el bono y el administrador debe cobrarla.
+  final bool cobrar;
+
   /// Indica si la Reserva ocupa una plaza confirmada.
   bool get esConfirmada => status == ReservaStatus.confirmada;
 
@@ -73,6 +77,7 @@ class Reserva {
     ReservaStatus? status,
     Object? posicion = _sentinel,
     Object? createdAt = _sentinel,
+    bool? cobrar,
   }) {
     return Reserva(
       id: id ?? this.id,
@@ -85,6 +90,7 @@ class Reserva {
       createdAt: identical(createdAt, _sentinel)
           ? this.createdAt
           : createdAt as DateTime?,
+      cobrar: cobrar ?? this.cobrar,
     );
   }
 

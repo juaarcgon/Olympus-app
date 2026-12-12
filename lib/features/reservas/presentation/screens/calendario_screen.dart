@@ -161,7 +161,11 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
           .reservar(claseId);
       if (!mounted) return;
       if (resultado.esConfirmada) {
-        _mostrarExito('Reserva confirmada');
+        _mostrarExito(
+          resultado.cobrar
+              ? 'Reserva confirmada. Esta clase no sale de tu bono: se te cobrará en el gimnasio.'
+              : 'Reserva confirmada',
+        );
       } else {
         // Es el momento en que el aviso tiene sentido: se pide aquí el permiso
         // de notificaciones, no al abrir la app.
@@ -195,13 +199,8 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
     final antelacion =
         ref.read(cancelacionMinutosProvider).asData?.value ??
         kCancelacionMinutosPorDefecto;
-    final esSuelto =
-        ref.read(profileNotifierProvider).asData?.value.esSuelto ?? false;
     if (franja != null &&
-        franja.cancelarSinDevolucion(
-          antelacionMinutos: antelacion,
-          esSuelto: esSuelto,
-        )) {
+        franja.cancelarSinDevolucion(antelacionMinutos: antelacion)) {
       final confirmado = await _confirmarCancelacionSinDevolucion(
         franja.clase,
         antelacion,
