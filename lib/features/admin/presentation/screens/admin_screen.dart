@@ -178,6 +178,29 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
     );
   }
 
+  /// Abre el diálogo para fijar la duración de la caducidad del bono y la
+  /// guarda. Solo afecta a los bonos que se activen a partir de ahora.
+  Future<void> _configurarCaducidad() async {
+    final actual =
+        ref.read(caducidadBonoProvider).asData?.value ??
+        const CaducidadBono(
+          kCaducidadBonoMesesPorDefecto,
+          kCaducidadBonoDiasPorDefecto,
+        );
+    final nueva = await showDialog<CaducidadBono>(
+      context: context,
+      builder: (_) => _CaducidadDialog(inicial: actual),
+    );
+    if (nueva == null) return;
+
+    await _ejecutarAccion(
+      () => guardarCaducidadBono(ref, meses: nueva.meses, dias: nueva.dias),
+      mensajeExito:
+          'Los bonos que se activen a partir de ahora caducan a los '
+          '${nueva.texto}',
+    );
+  }
+
   /// Concede el rol de superadministrador a un Usuario (Req 5.1, 5.2).
   Future<void> _concederSuperadmin(Profile usuario) => _ejecutarAccion(
     () => ref.read(adminNotifierProvider.notifier).grantSuperadmin(usuario.id),
@@ -246,6 +269,11 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
             tooltip: 'Antelación para cancelar',
             icon: const Icon(Icons.timer_outlined),
             onPressed: _configurarCancelacion,
+          ),
+          IconButton(
+            tooltip: 'Caducidad del bono',
+            icon: const Icon(Icons.event_busy_outlined),
+            onPressed: _configurarCaducidad,
           ),
         ],
       ),
@@ -413,8 +441,16 @@ class _UsuarioTile extends StatelessWidget {
               _EstadoChip(estado: usuario.estado),
               if (usuario.esSuelto)
                 const _SueltoChip()
+              else if (usuario.bonoCaducado)
+                _CaducadoChip(fecha: usuario.bonoCaducaEl!)
               else
                 Text('Saldo: ${usuario.saldoClases}'),
+              if (!usuario.esSuelto &&
+                  !usuario.bonoCaducado &&
+                  usuario.bonoCaducaEl != null)
+                Text(
+                  'Caduca el ${formatearFechaCaducidad(usuario.bonoCaducaEl!)}',
+                ),
             ],
           ),
           // Atajo para el caso más habitual: el socio paga y se le carga el
@@ -750,6 +786,32 @@ class _SueltoChip extends StatelessWidget {
   }
 }
 
+/// Chip rojo que marca a un Usuario cuyo bono ha caducado: sus reservas se
+/// cobran aparte hasta que se le active un bono nuevo.
+class _CaducadoChip extends StatelessWidget {
+  const _CaducadoChip({required this.fecha});
+
+  final DateTime fecha;
+
+  @override
+  Widget build(BuildContext context) {
+    const color = Colors.red;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color),
+      ),
+      child: Text(
+        'Bono caducado ${formatearFechaCaducidad(fecha)}',
+        style: const TextStyle(color: color, fontSize: 12),
+      ),
+    );
+  }
+}
+
 /// Diálogo para fijar la antelación mínima de cancelación en horas y minutos
 /// (de [kCancelacionMinutosMin] minutos a 24 h). Devuelve el total en minutos o
 /// `null` si se cancela.
@@ -848,6 +910,123 @@ class _CancelacionDialogState extends State<_CancelacionDialog> {
                     ],
                     decoration: const InputDecoration(
                       labelText: 'Minutos',
+                      border: OutlineInputBorder(),
+                    ),
+                    onFieldSubmitted: (_) => _confirmar(),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(onPressed: _confirmar, child: const Text('Guardar')),
+      ],
+    );
+  }
+}
+
+/// Diálogo para fijar cuánto dura un bono desde que se activa, en meses y
+/// días. Devuelve la duración o `null` si se cancela.
+class _CaducidadDialog extends StatefulWidget {
+  const _CaducidadDialog({required this.inicial});
+
+  final CaducidadBono inicial;
+
+  @override
+  State<_CaducidadDialog> createState() => _CaducidadDialogState();
+}
+
+class _CaducidadDialogState extends State<_CaducidadDialog> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _meses;
+  late final TextEditingController _dias;
+
+  @override
+  void initState() {
+    super.initState();
+    _meses = TextEditingController(text: '${widget.inicial.meses}');
+    _dias = TextEditingController(text: '${widget.inicial.dias}');
+  }
+
+  @override
+  void dispose() {
+    _meses.dispose();
+    _dias.dispose();
+    super.dispose();
+  }
+
+  int get _mesesValor => int.tryParse(_meses.text.trim()) ?? 0;
+  int get _diasValor => int.tryParse(_dias.text.trim()) ?? 0;
+
+  String? _validar(String? _) {
+    if (_mesesValor > kCaducidadBonoMesesMax) {
+      return 'Máximo $kCaducidadBonoMesesMax meses';
+    }
+    if (_diasValor > kCaducidadBonoDiasMax) {
+      return 'Máximo $kCaducidadBonoDiasMax días';
+    }
+    if (_mesesValor + _diasValor == 0) return 'Indica al menos 1 día';
+    return null;
+  }
+
+  void _confirmar() {
+    final form = _formKey.currentState;
+    if (form == null || !form.validate()) return;
+    Navigator.of(context).pop(CaducidadBono(_mesesValor, _diasValor));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Caducidad del bono'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Tiempo que dura un bono desde que se activa. Pasado ese '
+              'tiempo, las clases que queden no se pueden usar y cada reserva '
+              'se cobra aparte. Solo afecta a los bonos que se activen a '
+              'partir de ahora.',
+            ),
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: _meses,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(2),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Meses',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: _validar,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: _dias,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Días',
                       border: OutlineInputBorder(),
                     ),
                     onFieldSubmitted: (_) => _confirmar(),

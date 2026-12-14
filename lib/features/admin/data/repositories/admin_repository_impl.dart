@@ -113,6 +113,7 @@ class AdminRepositoryImpl implements AdminRepository {
       estado: EstadoUsuario.desdeValor(row['estado'] as String),
       rol: RolUsuario.desdeValor(row['rol'] as String),
       tipoCliente: TipoCliente.desdeValor(row['tipo_cliente'] as String?),
+      bonoCaducaEl: DateTime.tryParse('${row['bono_caduca_el'] ?? ''}'),
       metadata: metadata,
       createdAt: createdAt,
     );

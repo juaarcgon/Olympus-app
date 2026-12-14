@@ -65,6 +65,21 @@ const int kCancelacionMinutosMin = 5;
 /// (24 h).
 const int kCancelacionMinutosMax = 24 * 60;
 
+/// Caducidad por defecto del bono: meses (migración 0027).
+///
+/// Junto con [kCaducidadBonoDiasPorDefecto] da "1 mes y 1 semana". El
+/// administrador puede cambiarla (tabla configuracion).
+const int kCaducidadBonoMesesPorDefecto = 1;
+
+/// Caducidad por defecto del bono: días que se suman a los meses.
+const int kCaducidadBonoDiasPorDefecto = 7;
+
+/// Máximo de meses configurable para la caducidad del bono.
+const int kCaducidadBonoMesesMax = 24;
+
+/// Máximo de días configurable para la caducidad del bono.
+const int kCaducidadBonoDiasMax = 365;
+
 /// Duración fija de cada franja de Clase, en horas.
 ///
 /// Las Clases se generan en franjas consecutivas de una (1) hora. Un rango de

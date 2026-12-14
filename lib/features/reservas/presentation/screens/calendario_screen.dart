@@ -130,6 +130,12 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
   /// Recarga silenciosa: si falla, la pantalla conserva lo que mostraba.
   void _recargarEnSegundoPlano() {
     if (!mounted) return;
+    // El saldo y la caducidad del bono pueden cambiar sin que el Usuario haga
+    // nada (el administrador le carga el bono): se refresca el indicador de la
+    // barra superior junto con el día. Al invalidar, Riverpod conserva el valor
+    // anterior hasta que llega el nuevo, así que no parpadea.
+    ref.invalidate(saldoBonoProvider);
+    ref.invalidate(profileNotifierProvider);
     unawaited(
       ref.read(diaReservasProvider.notifier).recargar(mostrarError: false),
     );
@@ -490,8 +496,30 @@ class _IndicadorSaldoBono extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Quien paga por clase no tiene bono: se indica en lugar del saldo.
-    final esSuelto =
-        ref.watch(profileNotifierProvider).asData?.value.esSuelto ?? false;
+    final perfil = ref.watch(profileNotifierProvider).asData?.value;
+    final esSuelto = perfil?.esSuelto ?? false;
+    final caducaEl = perfil?.bonoCaducaEl;
+    if (!esSuelto && perfil != null && perfil.bonoCaducado) {
+      return Padding(
+        padding: const EdgeInsets.only(right: 12),
+        child: Center(
+          child: Tooltip(
+            message:
+                'Tu bono caducó el ${formatearFechaCaducidad(caducaEl!)}. '
+                'Las clases se cobran aparte.',
+            child: Chip(
+              avatar: Icon(
+                Icons.event_busy_outlined,
+                size: 18,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              label: const Text('Bono caducado'),
+              visualDensity: VisualDensity.compact,
+            ),
+          ),
+        ),
+      );
+    }
     if (esSuelto) {
       return const Padding(
         padding: EdgeInsets.only(right: 12),
@@ -512,7 +540,13 @@ class _IndicadorSaldoBono extends ConsumerWidget {
         child: Center(
           child: Chip(
             avatar: const Icon(Icons.confirmation_number_outlined, size: 18),
-            label: Text('$clases'),
+            label: Text(
+              caducaEl == null
+                  ? '$clases'
+                  : '$clases · hasta '
+                        '${caducaEl.day.toString().padLeft(2, '0')}/'
+                        '${caducaEl.month.toString().padLeft(2, '0')}',
+            ),
             visualDensity: VisualDensity.compact,
           ),
         ),

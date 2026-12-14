@@ -51,6 +51,84 @@ Future<void> guardarCancelacionMinutos(WidgetRef ref, int minutos) async {
   ref.invalidate(cancelacionMinutosProvider);
 }
 
+/// Duración de la caducidad del bono: [meses] y [dias] que se suman.
+class CaducidadBono {
+  /// Crea la duración con sus meses y días.
+  const CaducidadBono(this.meses, this.dias);
+
+  /// Meses de validez.
+  final int meses;
+
+  /// Días de validez que se suman a los meses.
+  final int dias;
+
+  /// Texto legible: "1 mes y 7 días", "2 meses", "10 días".
+  String get texto {
+    final partes = <String>[
+      if (meses > 0) meses == 1 ? '1 mes' : '$meses meses',
+      if (dias > 0) dias == 1 ? '1 día' : '$dias días',
+    ];
+    return partes.join(' y ');
+  }
+}
+
+/// Lee la duración de la caducidad del bono del servidor (migración 0027).
+///
+/// Si no se puede leer devuelve la duración por defecto (1 mes y 7 días).
+final caducidadBonoProvider = FutureProvider<CaducidadBono>((ref) async {
+  const porDefecto = CaducidadBono(
+    kCaducidadBonoMesesPorDefecto,
+    kCaducidadBonoDiasPorDefecto,
+  );
+  try {
+    final row = await Supabase.instance.client
+        .from('configuracion')
+        .select('bono_caducidad_meses, bono_caducidad_dias')
+        .eq('id', true)
+        .maybeSingle();
+    if (row == null) return porDefecto;
+    return CaducidadBono(
+      (row['bono_caducidad_meses'] as num?)?.toInt() ??
+          kCaducidadBonoMesesPorDefecto,
+      (row['bono_caducidad_dias'] as num?)?.toInt() ??
+          kCaducidadBonoDiasPorDefecto,
+    );
+  } on Object {
+    return porDefecto;
+  }
+});
+
+/// Guarda la nueva duración de la caducidad del bono (solo superadministrador)
+/// y refresca [caducidadBonoProvider]. Solo afecta a los bonos que se activen
+/// a partir de ahora.
+Future<void> guardarCaducidadBono(
+  WidgetRef ref, {
+  required int meses,
+  required int dias,
+}) async {
+  try {
+    await Supabase.instance.client.rpc(
+      'actualizar_caducidad_bono',
+      params: {'p_meses': meses, 'p_dias': dias},
+    );
+  } on PostgrestException catch (e) {
+    if (e.code == '42501') throw const AutorizacionInsuficienteFailure();
+    throw OperacionFallidaFailure(
+      e.message.trim().isEmpty
+          ? 'No se ha podido guardar la caducidad'
+          : e.message.trim(),
+    );
+  }
+  ref.invalidate(caducidadBonoProvider);
+}
+
+/// Formatea la fecha de caducidad del bono como "dd/MM/yyyy".
+String formatearFechaCaducidad(DateTime fecha) {
+  final d = fecha.day.toString().padLeft(2, '0');
+  final m = fecha.month.toString().padLeft(2, '0');
+  return '$d/$m/${fecha.year}';
+}
+
 /// Texto legible de una antelación: "2 h", "1 h 15 min", "45 min".
 String formatearAntelacion(int minutos) {
   final h = minutos ~/ 60;

@@ -25,6 +25,7 @@ import '../../../../core/notifications/push_notifications.dart';
 import '../../../../shared/widgets/widgets.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
 import '../../../auth/presentation/screens/screens.dart';
+import '../../../configuracion/configuracion_providers.dart';
 import '../../domain/entities/profile.dart';
 import '../providers/profile_providers.dart';
 
@@ -328,6 +329,16 @@ class _FormularioPerfil extends StatelessWidget {
                   : '${profile.saldoClases}',
               icono: Icons.confirmation_number_outlined,
             ),
+            if (!profile.esSuelto && profile.bonoCaducaEl != null) ...[
+              const SizedBox(height: 16),
+              _CampoSoloLectura(
+                etiqueta: profile.bonoCaducado
+                    ? 'Bono caducado el'
+                    : 'Bono válido hasta',
+                valor: formatearFechaCaducidad(profile.bonoCaducaEl!),
+                icono: Icons.event_busy_outlined,
+              ),
+            ],
             const SizedBox(height: 32),
             FilledButton(
               onPressed: guardando ? null : () => onGuardar(),

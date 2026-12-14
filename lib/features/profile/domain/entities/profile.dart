@@ -84,6 +84,7 @@ class Profile {
     this.estado = EstadoUsuario.activo,
     this.rol = RolUsuario.usuario,
     this.tipoCliente = TipoCliente.bono,
+    this.bonoCaducaEl,
     this.metadata = const <String, dynamic>{},
     this.createdAt,
   });
@@ -115,6 +116,9 @@ class Profile {
   /// Tipo de cliente: con bono o que paga por clase suelta.
   final TipoCliente tipoCliente;
 
+  /// Último día de validez del bono (migración 0027); `null` si no caduca.
+  final DateTime? bonoCaducaEl;
+
   /// Campos ampliables arbitrarios preservados íntegramente (Req 3.5).
   final Map<String, dynamic> metadata;
 
@@ -129,6 +133,15 @@ class Profile {
 
   /// Indica si el Usuario paga por clase suelta (sin bono).
   bool get esSuelto => tipoCliente == TipoCliente.suelto;
+
+  /// Indica si el bono ha caducado: su último día de validez ya ha pasado.
+  bool get bonoCaducado {
+    final fecha = bonoCaducaEl;
+    if (fecha == null) return false;
+    final ahora = DateTime.now();
+    final hoy = DateTime(ahora.year, ahora.month, ahora.day);
+    return DateTime(fecha.year, fecha.month, fecha.day).isBefore(hoy);
+  }
 
   /// Devuelve una copia del perfil con los campos indicados reemplazados.
   ///
@@ -145,6 +158,7 @@ class Profile {
     EstadoUsuario? estado,
     RolUsuario? rol,
     TipoCliente? tipoCliente,
+    Object? bonoCaducaEl = _sentinel,
     Map<String, dynamic>? metadata,
     Object? createdAt = _sentinel,
   }) {
@@ -160,6 +174,9 @@ class Profile {
       estado: estado ?? this.estado,
       rol: rol ?? this.rol,
       tipoCliente: tipoCliente ?? this.tipoCliente,
+      bonoCaducaEl: identical(bonoCaducaEl, _sentinel)
+          ? this.bonoCaducaEl
+          : bonoCaducaEl as DateTime?,
       metadata: metadata ?? this.metadata,
       createdAt: identical(createdAt, _sentinel)
           ? this.createdAt
@@ -181,6 +198,7 @@ class Profile {
           estado == other.estado &&
           rol == other.rol &&
           tipoCliente == other.tipoCliente &&
+          bonoCaducaEl == other.bonoCaducaEl &&
           _mapEquals(metadata, other.metadata) &&
           createdAt == other.createdAt);
 
@@ -195,6 +213,7 @@ class Profile {
     estado,
     rol,
     tipoCliente,
+    bonoCaducaEl,
     _mapHash(metadata),
     createdAt,
   );
