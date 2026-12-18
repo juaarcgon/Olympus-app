@@ -18,6 +18,7 @@
 // reflejar los estados de carga/error en las operaciones.
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../profile/domain/entities/profile.dart';
 import '../../data/repositories/admin_repository_impl.dart';
@@ -48,6 +49,7 @@ class AdminNotifier extends AsyncNotifier<List<Profile>> {
 
   /// Vuelve a cargar la lista de Usuarios desde el backend (Req 6.1).
   Future<void> refresh() async {
+    ref.invalidate(sueltasPorUsuarioProvider);
     state = const AsyncValue<List<Profile>>.loading();
     state = await AsyncValue.guard(
       () => ref.read(adminRepositoryProvider).listUsers(),
@@ -110,6 +112,40 @@ class AdminNotifier extends AsyncNotifier<List<Profile>> {
     await refresh();
   }
 }
+
+/// Clases sueltas (reservas que hay que cobrar aparte) de un Usuario.
+class ClasesSueltas {
+  /// Crea el recuento con las clases [proximas] y el [total].
+  const ClasesSueltas({required this.proximas, required this.total});
+
+  /// Clases sueltas que todavía no han empezado.
+  final int proximas;
+
+  /// Clases sueltas reservadas en total, incluidas las ya pasadas.
+  final int total;
+}
+
+/// Clases sueltas de cada Usuario, por id (migración 0028, solo
+/// superadministrador). Los Usuarios sin clases sueltas no aparecen.
+///
+/// Si no se puede leer devuelve un mapa vacío: es un dato informativo y no
+/// debe impedir ver el listado.
+final sueltasPorUsuarioProvider = FutureProvider<Map<String, ClasesSueltas>>((
+  ref,
+) async {
+  try {
+    final rows = await Supabase.instance.client.rpc('sueltas_por_usuario');
+    return {
+      for (final row in (rows as List).cast<Map<String, dynamic>>())
+        row['user_id'] as String: ClasesSueltas(
+          proximas: (row['proximas'] as num).toInt(),
+          total: (row['total'] as num).toInt(),
+        ),
+    };
+  } on Object {
+    return const <String, ClasesSueltas>{};
+  }
+});
 
 /// Expone el estado de la lista de Usuarios del panel de administración.
 final adminNotifierProvider =

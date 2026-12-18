@@ -114,6 +114,17 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   /// Activa el bono completo (10 clases) tras confirmar. Es el atajo del botón
   /// visible de cada Usuario; usa la misma RPC que "Restablecer bono".
   Future<void> _activarBono(Profile usuario) async {
+    final proximas =
+        ref
+            .read(sueltasPorUsuarioProvider)
+            .asData
+            ?.value[usuario.id]
+            ?.proximas ??
+        0;
+    final aviso = proximas == 0
+        ? ''
+        : '\n\nTiene $proximas clases sueltas próximas: se pagarán con el '
+              'bono y se descontarán del saldo (hasta donde llegue).';
     final confirmado = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -121,7 +132,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
         content: Text(
           '¿Cargar 10 clases a ${usuario.nombre} ${usuario.apellidos}?\n\n'
           'Saldo actual: ${usuario.saldoClases}. '
-          'El saldo pasará a 10 (no se suman).',
+          'El saldo pasará a 10 (no se suman).$aviso',
         ),
         actions: [
           TextButton(
@@ -260,6 +271,9 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
   @override
   Widget build(BuildContext context) {
     final estadoUsuarios = ref.watch(adminNotifierProvider);
+    final sueltas =
+        ref.watch(sueltasPorUsuarioProvider).asData?.value ??
+        const <String, ClasesSueltas>{};
 
     return Scaffold(
       appBar: AppBar(
@@ -333,6 +347,7 @@ class _AdminScreenState extends ConsumerState<AdminScreen> {
                             final usuario = filtrados[index];
                             return _UsuarioTile(
                               usuario: usuario,
+                              sueltas: sueltas[usuario.id],
                               onActivarBono: () => _activarBono(usuario),
                               onSuspender: () => _suspender(usuario),
                               onReactivar: () => _reactivar(usuario),
@@ -372,6 +387,7 @@ enum _AccionUsuario {
 class _UsuarioTile extends StatelessWidget {
   const _UsuarioTile({
     required this.usuario,
+    required this.sueltas,
     required this.onActivarBono,
     required this.onSuspender,
     required this.onReactivar,
@@ -383,6 +399,9 @@ class _UsuarioTile extends StatelessWidget {
   });
 
   final Profile usuario;
+
+  /// Clases sueltas del Usuario; `null` si no tiene ninguna.
+  final ClasesSueltas? sueltas;
   final VoidCallback onActivarBono;
   final VoidCallback onSuspender;
   final VoidCallback onReactivar;
@@ -453,10 +472,21 @@ class _UsuarioTile extends StatelessWidget {
                 ),
             ],
           ),
+          if (sueltas != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'Clases sueltas: ${sueltas!.proximas} próximas, '
+                '${sueltas!.total} en total',
+                style: const TextStyle(color: Colors.orange),
+              ),
+            ),
           // Atajo para el caso más habitual: el socio paga y se le carga el
           // bono (y deja de ser cliente por clase). Se oculta si ya lo tiene
           // completo.
-          if (usuario.esSuelto || usuario.saldoClases < 10)
+          if (usuario.esSuelto ||
+              usuario.bonoCaducado ||
+              usuario.saldoClases < 10)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: FilledButton.tonalIcon(

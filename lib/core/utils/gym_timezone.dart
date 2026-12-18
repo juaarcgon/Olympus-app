@@ -26,6 +26,9 @@ void initGymTimezone() {
   _gymLocation = tz.getLocation(kGymTimeZoneId);
 }
 
+/// Instante actual en la zona del gimnasio (Europe/Madrid).
+tz.TZDateTime ahoraGimnasio() => tz.TZDateTime.now(_gymLocation);
+
 /// Convierte una fecha/hora en UTC (la que almacena el backend) a la hora del
 /// gimnasio (Europe/Madrid) para mostrarla en la UI.
 tz.TZDateTime utcAHoraGimnasio(DateTime utc) {

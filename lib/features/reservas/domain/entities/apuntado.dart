@@ -17,6 +17,7 @@ class Apuntado {
     required this.status,
     this.posicion,
     this.esSuelto = false,
+    this.bonoAgotado = false,
   });
 
   /// Id del Usuario apuntado.
@@ -38,6 +39,11 @@ class Apuntado {
   /// quien consulta es superadministrador; para el resto es siempre `false`.
   final bool esSuelto;
 
+  /// Si esta plaza, ya pagada con bono, es la última clase del bono del
+  /// Usuario (su saldo es 0). No implica cobrar esta clase. Solo viene a `true`
+  /// para el superadministrador (migración 0030).
+  final bool bonoAgotado;
+
   /// Nombre completo "nombre apellidos" (sin espacios sobrantes).
   String get nombreCompleto => '$nombre $apellidos'.trim();
 
@@ -54,11 +60,19 @@ class Apuntado {
           apellidos == other.apellidos &&
           status == other.status &&
           posicion == other.posicion &&
-          esSuelto == other.esSuelto);
+          esSuelto == other.esSuelto &&
+          bonoAgotado == other.bonoAgotado);
 
   @override
-  int get hashCode =>
-      Object.hash(userId, nombre, apellidos, status, posicion, esSuelto);
+  int get hashCode => Object.hash(
+    userId,
+    nombre,
+    apellidos,
+    status,
+    posicion,
+    esSuelto,
+    bonoAgotado,
+  );
 
   @override
   String toString() =>

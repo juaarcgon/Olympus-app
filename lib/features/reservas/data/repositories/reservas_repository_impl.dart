@@ -263,6 +263,7 @@ class ReservasRepositoryImpl implements ReservasRepository {
       status: ReservaStatus.desdeValor(row['status'] as String),
       posicion: posicionRaw is num ? posicionRaw.toInt() : null,
       esSuelto: row['es_suelto'] == true,
+      bonoAgotado: row['bono_agotado'] == true,
     );
   }
 

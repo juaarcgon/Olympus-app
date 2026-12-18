@@ -951,6 +951,36 @@ class _AccionReserva extends StatelessWidget {
       );
     }
 
+    // Solo se puede reservar el mes en curso (migración 0029): las clases de
+    // meses posteriores se ven, pero quedan bloqueadas hasta el día 1.
+    final ahora = ahoraGimnasio();
+    final horario = franja.clase.horario;
+    if (horario.year * 12 + horario.month > ahora.year * 12 + ahora.month) {
+      const meses = [
+        'enero',
+        'febrero',
+        'marzo',
+        'abril',
+        'mayo',
+        'junio',
+        'julio',
+        'agosto',
+        'septiembre',
+        'octubre',
+        'noviembre',
+        'diciembre',
+      ];
+      // Las reservas de un mes se abren el día 1 de ese mes.
+      return Align(
+        alignment: Alignment.centerRight,
+        child: FilledButton.icon(
+          onPressed: null,
+          icon: const Icon(Icons.lock_outline),
+          label: Text('Se abre el 1 de ${meses[horario.month - 1]}'),
+        ),
+      );
+    }
+
     // Sin reserva y la franja aún es futura: Reservar. Si el aforo está
     // completo, el botón sigue activo porque la reserva pasa a lista de espera
     // (Req 8.5); solo se deshabilita mientras se recarga el estado.
@@ -1120,6 +1150,21 @@ class _FranjaExpandible extends ConsumerWidget {
                               ),
                               backgroundColor: naranja.withValues(alpha: 0.25),
                               side: const BorderSide(color: naranja),
+                              visualDensity: VisualDensity.compact,
+                            )
+                          : apuntado.bonoAgotado
+                          // Última clase del bono: aviso informativo. La clase
+                          // ya está pagada, no se cobra.
+                          ? Chip(
+                              label: const Text('Bono agotado'),
+                              avatar: const Icon(
+                                Icons.confirmation_number_outlined,
+                                size: 16,
+                              ),
+                              backgroundColor: Colors.blue.withValues(
+                                alpha: 0.15,
+                              ),
+                              side: const BorderSide(color: Colors.blue),
                               visualDensity: VisualDensity.compact,
                             )
                           : null,
