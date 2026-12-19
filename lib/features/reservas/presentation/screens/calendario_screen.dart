@@ -41,6 +41,7 @@ import '../../../../core/utils/gym_timezone.dart';
 import '../../../../shared/widgets/widgets.dart';
 import '../../../bono/presentation/providers/providers.dart';
 import '../../../configuracion/configuracion_providers.dart';
+import '../../../mis_clases/mis_clases_screen.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
 import '../../domain/entities/apuntado.dart';
 import '../../domain/entities/clase.dart';
@@ -136,6 +137,7 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
     // anterior hasta que llega el nuevo, así que no parpadea.
     ref.invalidate(saldoBonoProvider);
     ref.invalidate(profileNotifierProvider);
+    ref.invalidate(misClasesProvider);
     unawaited(
       ref.read(diaReservasProvider.notifier).recargar(mostrarError: false),
     );

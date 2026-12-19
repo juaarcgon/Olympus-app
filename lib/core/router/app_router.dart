@@ -26,6 +26,7 @@ import '../../features/admin/presentation/providers/admin_providers.dart';
 import '../../features/admin/presentation/screens/screens.dart';
 import '../../features/auth/presentation/screens/screens.dart';
 import '../../features/bono/presentation/providers/providers.dart';
+import '../../features/mis_clases/mis_clases_screen.dart';
 import '../../features/profile/domain/entities/profile.dart';
 import '../../features/profile/presentation/providers/profile_providers.dart';
 import '../../features/profile/presentation/screens/screens.dart';
@@ -138,8 +139,8 @@ class HomeShell extends ConsumerStatefulWidget {
 }
 
 class _HomeShellState extends ConsumerState<HomeShell> {
-  /// Índice de la pestaña activa (0 = Calendario, 1 = Perfil,
-  /// 2 = Administración si procede).
+  /// Índice de la pestaña activa (0 = Calendario, 1 = Mis clases,
+  /// 2 = Perfil, 3 = Administración si procede).
   int _indice = 0;
 
   @override
@@ -157,6 +158,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     // Pantallas y destinos base (siempre presentes).
     final pantallas = <Widget>[
       const CalendarioScreen(),
+      const MisClasesScreen(),
       const ProfileScreen(),
       if (esSuperadmin) const AdminScreen(),
     ];
@@ -166,6 +168,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         icon: Icon(Icons.calendar_month_outlined),
         selectedIcon: Icon(Icons.calendar_month),
         label: 'Calendario',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.event_note_outlined),
+        selectedIcon: Icon(Icons.event_note),
+        label: 'Mis clases',
       ),
       const NavigationDestination(
         icon: Icon(Icons.person_outline),
@@ -188,7 +195,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       body: IndexedStack(index: indiceSeguro, children: pantallas),
       bottomNavigationBar: NavigationBar(
         selectedIndex: indiceSeguro,
-        onDestinationSelected: (indice) => setState(() => _indice = indice),
+        onDestinationSelected: (indice) {
+          // Al entrar en "Mis clases" se vuelve a leer la lista, por si ha
+          // cambiado desde otra pantalla o desde otro dispositivo.
+          if (indice == 1) ref.invalidate(misClasesProvider);
+          setState(() => _indice = indice);
+        },
         destinations: destinos,
       ),
     );

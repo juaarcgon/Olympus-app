@@ -23,6 +23,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/utils/gym_timezone.dart';
 import '../../../bono/presentation/providers/providers.dart';
+import '../../../mis_clases/mis_clases_screen.dart';
 import '../../../profile/presentation/providers/profile_providers.dart';
 import '../../data/repositories/entrenamiento_repository_impl.dart';
 import '../../data/repositories/reservas_repository_impl.dart';
@@ -199,6 +200,8 @@ class DiaReservasNotifier extends AsyncNotifier<DiaReservasView> {
   void _invalidarSaldo() {
     ref.invalidate(saldoBonoProvider);
     ref.invalidate(profileNotifierProvider);
+    // Y la lista de "Mis clases", que cambia con cada reserva o cancelación.
+    ref.invalidate(misClasesProvider);
   }
 
   // --- Gestión del superadministrador (Req 8.1, 8.2) --------------------------
