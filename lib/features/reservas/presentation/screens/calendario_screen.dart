@@ -972,9 +972,10 @@ class _AccionReserva extends ConsumerWidget {
 
     // Las reservas se abren por bloques de 2 semanas (migración 0032): las
     // clases de un bloque aún cerrado se ven, pero quedan bloqueadas hasta el
-    // domingo anterior a las 23:59. El servidor indica hasta qué día está
+    // domingo anterior a la hora que fija el servidor. Él indica hasta qué día está
     // abierto; si no se ha podido leer, no se bloquea y decide el servidor.
     final abiertoHasta = ref.watch(reservasAbiertasHastaProvider).asData?.value;
+    final horaApertura = ref.watch(reservasHoraAperturaProvider).asData?.value;
     if (abiertoHasta != null) {
       final horario = franja.clase.horario;
       final dia = DateTime.utc(horario.year, horario.month, horario.day);
@@ -991,7 +992,9 @@ class _AccionReserva extends ConsumerWidget {
         return Align(
           alignment: Alignment.centerRight,
           child: Tooltip(
-            message: 'Se abre el domingo a las 23:59',
+            message: horaApertura == null
+                ? 'Se abre el domingo'
+                : 'Se abre el domingo a las $horaApertura',
             child: FilledButton.icon(
               onPressed: null,
               icon: const Icon(Icons.lock_outline),

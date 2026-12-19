@@ -143,6 +143,19 @@ final reservasAbiertasHastaProvider = FutureProvider<DateTime?>((ref) async {
   }
 });
 
+/// Hora a la que se abre cada bloque de reservas, como "10:00" (migración
+/// 0033). `null` si no se puede leer; entonces el aviso no indica la hora.
+final reservasHoraAperturaProvider = FutureProvider<String?>((ref) async {
+  try {
+    final hora = await Supabase.instance.client.rpc('reservas_hora_apertura');
+    final texto = '$hora';
+    // El servidor devuelve "10:00:00"; se muestra "10:00".
+    return texto.length >= 5 ? texto.substring(0, 5) : null;
+  } on Object {
+    return null;
+  }
+});
+
 /// Texto legible de una antelación: "2 h", "1 h 15 min", "45 min".
 String formatearAntelacion(int minutos) {
   final h = minutos ~/ 60;
