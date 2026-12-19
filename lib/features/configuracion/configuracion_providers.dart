@@ -129,6 +129,20 @@ String formatearFechaCaducidad(DateTime fecha) {
   return '$d/$m/${fecha.year}';
 }
 
+/// Último día en el que se puede reservar ahora mismo (migración 0032).
+///
+/// Las reservas se abren por bloques de 2 semanas, cada uno el domingo anterior
+/// a las 23:59. Devuelve `null` si no se puede leer; entonces la app no bloquea
+/// nada y decide el servidor al reservar.
+final reservasAbiertasHastaProvider = FutureProvider<DateTime?>((ref) async {
+  try {
+    final fecha = await Supabase.instance.client.rpc('reservas_abiertas_hasta');
+    return DateTime.tryParse('$fecha');
+  } on Object {
+    return null;
+  }
+});
+
 /// Texto legible de una antelación: "2 h", "1 h 15 min", "45 min".
 String formatearAntelacion(int minutos) {
   final h = minutos ~/ 60;

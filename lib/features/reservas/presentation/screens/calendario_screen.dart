@@ -138,6 +138,7 @@ class _CalendarioScreenState extends ConsumerState<CalendarioScreen>
     ref.invalidate(saldoBonoProvider);
     ref.invalidate(profileNotifierProvider);
     ref.invalidate(misClasesProvider);
+    ref.invalidate(reservasAbiertasHastaProvider);
     unawaited(
       ref.read(diaReservasProvider.notifier).recargar(mostrarError: false),
     );
@@ -909,8 +910,24 @@ class _FranjaCard extends ConsumerWidget {
   }
 }
 
+/// Nombres de los meses en español, para los textos de apertura de reservas.
+const List<String> _nombresMeses = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
+
 /// Botón de Reservar/Cancelar según el estado de la reserva del Usuario.
-class _AccionReserva extends StatelessWidget {
+class _AccionReserva extends ConsumerWidget {
   const _AccionReserva({
     required this.franja,
     required this.onReservar,
@@ -922,7 +939,7 @@ class _AccionReserva extends StatelessWidget {
   final Future<void> Function(String claseId) onCancelar;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final claseId = franja.clase.id;
 
     // La franja ya empezó o terminó: no se puede reservar NI cancelar (mismo
@@ -953,36 +970,40 @@ class _AccionReserva extends StatelessWidget {
       );
     }
 
-    // Solo se puede reservar el mes en curso (migración 0029): las clases de
-    // meses posteriores se ven, pero quedan bloqueadas hasta el día 1.
-    final ahora = ahoraGimnasio();
-    final horario = franja.clase.horario;
-    if (horario.year * 12 + horario.month > ahora.year * 12 + ahora.month) {
-      const meses = [
-        'enero',
-        'febrero',
-        'marzo',
-        'abril',
-        'mayo',
-        'junio',
-        'julio',
-        'agosto',
-        'septiembre',
-        'octubre',
-        'noviembre',
-        'diciembre',
-      ];
-      // Las reservas de un mes se abren el día 1 de ese mes.
-      return Align(
-        alignment: Alignment.centerRight,
-        child: FilledButton.icon(
-          onPressed: null,
-          icon: const Icon(Icons.lock_outline),
-          label: Text('Se abre el 1 de ${meses[horario.month - 1]}'),
-        ),
+    // Las reservas se abren por bloques de 2 semanas (migración 0032): las
+    // clases de un bloque aún cerrado se ven, pero quedan bloqueadas hasta el
+    // domingo anterior a las 23:59. El servidor indica hasta qué día está
+    // abierto; si no se ha podido leer, no se bloquea y decide el servidor.
+    final abiertoHasta = ref.watch(reservasAbiertasHastaProvider).asData?.value;
+    if (abiertoHasta != null) {
+      final horario = franja.clase.horario;
+      final dia = DateTime.utc(horario.year, horario.month, horario.day);
+      final limite = DateTime.utc(
+        abiertoHasta.year,
+        abiertoHasta.month,
+        abiertoHasta.day,
       );
+      if (dia.isAfter(limite)) {
+        // El primer bloque cerrado se abre el domingo del último día abierto;
+        // cada bloque siguiente, 14 días después.
+        final bloques = (dia.difference(limite).inDays / 14).ceil();
+        final apertura = limite.add(Duration(days: (bloques - 1) * 14));
+        return Align(
+          alignment: Alignment.centerRight,
+          child: Tooltip(
+            message: 'Se abre el domingo a las 23:59',
+            child: FilledButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.lock_outline),
+              label: Text(
+                'Se abre el domingo ${apertura.day} de '
+                '${_nombresMeses[apertura.month - 1]}',
+              ),
+            ),
+          ),
+        );
+      }
     }
-
     // Sin reserva y la franja aún es futura: Reservar. Si el aforo está
     // completo, el botón sigue activo porque la reserva pasa a lista de espera
     // (Req 8.5); solo se deshabilita mientras se recarga el estado.
